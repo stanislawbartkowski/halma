@@ -1,5 +1,7 @@
 # Halma
 
+[![Tests](https://github.com/stanislawbartkowski/halma/actions/workflows/tests.yml/badge.svg)](https://github.com/stanislawbartkowski/halma/actions/workflows/tests.yml)
+
 The board game [Halma](https://en.wikipedia.org/wiki/Halma) in Python. Play against automated players
 in your terminal, or build your own client on the HTTP API.
 
@@ -51,6 +53,8 @@ The terminal client uses code from `halma-api`, so keep the two folders side by 
 ## Tests
 
 Run `uv run pytest` in each folder. The tests do not need a running server.
+
+GitHub runs them on every pull request and every push to `main`, on Python 3.10 to 3.15.
 
 ## License
 
