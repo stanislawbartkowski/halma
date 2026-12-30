@@ -1,6 +1,9 @@
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
+import api
 from api import app
 from halma import Halma, IllegalMove, label, parse
 
@@ -194,6 +197,33 @@ def test_resign_and_event_stream(client):
     stream = client.get(f"{url}/events")  # a finished game sends its state and closes
     assert stream.headers["content-type"].startswith("text/event-stream")
     assert stream.text.count("event: game") == 1 and '"status":"finished"' in stream.text
+
+
+def test_event_stream_during_a_game(client, monkeypatch):
+    """Reads the stream from the endpoint, because the test client waits for a response to end."""
+    url, _, game = start(client)
+    room = api.find_room(game["id"])
+    move = client.get(f"{url}/legal-moves").json()[0]
+    body = api.NewMove(**{"turn": 1, "from": move["from"], "to": move["to"]})
+
+    async def watch():
+        events = (await api.stream_events(room)).body_iterator
+        now = await anext(events)
+        assert now.startswith("id: ") and '"status":"playing"' in now and '"turn":1' in now
+
+        monkeypatch.setattr(api, "KEEPALIVE_SECONDS", 0.01)
+        assert await anext(events) == ": keepalive\n\n"
+
+        monkeypatch.setattr(api, "KEEPALIVE_SECONDS", 60)
+        following = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0.01)
+        assert not following.done()  # nothing to send until something changes
+        await api.play_move(room, game["to_move"], body)
+        after = await asyncio.wait_for(following, 5)
+        assert '"status":"playing"' in after and '"turn":2' in after
+        await events.aclose()
+
+    asyncio.run(watch())
 
 
 def test_other_errors(client):

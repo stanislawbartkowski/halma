@@ -3,7 +3,7 @@ name = "halma-text"
 version = "0.1.0"
 description = "Play Halma against automated players in a terminal"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "halma-api",  # the automated player; the tests also use the server
     "httpx>=0.27",

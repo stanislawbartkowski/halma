@@ -54,7 +54,7 @@ The terminal client uses code from `halma-api`, so keep the two folders side by 
 
 Run `uv run pytest` in each folder. The tests do not need a running server.
 
-GitHub runs them on every pull request and every push to `main`, on Python 3.10 to 3.15.
+GitHub runs them on every pull request and every push to `main`, on Python 3.11 to 3.15.
 
 ## License
 
