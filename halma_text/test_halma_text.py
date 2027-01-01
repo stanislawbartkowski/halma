@@ -10,8 +10,10 @@ from halma_text.board import draw
 
 
 @pytest.fixture
-def http():
-    return TestClient(app)
+def http(monkeypatch, tmp_path):
+    monkeypatch.setattr("storage.DATABASE_URL", f"sqlite:///{tmp_path / 'halma.db'}")
+    with TestClient(app) as client:
+        yield client
 
 
 @pytest.fixture
@@ -98,7 +100,7 @@ def test_mistakes_and_commands_do_not_use_up_your_turn(http, type_in, capsys):
 
 def test_losing_the_game_on_the_server_is_not_reported_as_a_bad_move(http, type_in):
     game = cli.start_game(http, 1, 1, 8)
-    rooms.clear()
+    game.url = "/api/games/missing"
     type_in("a4 -> a5")
     with pytest.raises(cli.ApiError, match="No game"):
         cli.your_move(game)

@@ -92,6 +92,20 @@ Every error is `{"code": "...", "detail": "..."}`. Match on `code`.
 - **Leaving a four-player game.** The player's pieces are removed, so they cannot block a camp for good.
 - **No legal move.** That seat is skipped.
 
-## Limits
+## Saved games
 
-Games are kept in memory. Run one server process, and expect a restart to clear all games.
+Every move is saved, so games go on after a restart. They are in `halma.db`, a SQLite database that the
+server creates in this folder. To remove all games, stop the server and delete the files whose names start
+with `halma.db`. To keep games somewhere else, set `HALMA_DATABASE_URL`, for example to
+`sqlite:////home/ann/halma.db`.
+
+Run only one server process per database, because the games in use are also kept in memory.
+
+When you change a table in `storage.py`, add a migration. The server applies it the next time it starts:
+
+```
+uv run alembic revision --autogenerate --rev-id 0002 -m "What changed"
+```
+
+Alembic compares the code with your database, so start the server once before you change the code, and
+read the new file in `migrations/versions` before you use it.

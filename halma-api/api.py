@@ -1,12 +1,15 @@
 """HTTP API for Halma. Run with: uv run uvicorn api:app
 
-Games live in memory, so run a single process; a restart clears them.
+Every move is saved in a database, and the games in use are also kept in memory, so run a single
+process.
 """
 
 import asyncio
 import os
 import secrets
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -18,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from automated_player import AutomatedPlayer
 from halma import Halma, IllegalMove, Move, label, parse
+from storage import SavedAction, SavedGame, SavedSeat, Storage
 
 KEEPALIVE_SECONDS = 15
 # Before each move of an automated player, so that people can follow the game
@@ -105,7 +109,7 @@ class Problem(BaseModel):
     detail: str
 
 
-# Stored games
+# Games in use
 
 
 @dataclass
@@ -113,9 +117,10 @@ class Room:
     id: str
     halma: Halma
     names: list[str] = field(default_factory=list)
-    tokens: list[str | None] = field(default_factory=list)  # None for an automated player
+    token_hashes: list[str | None] = field(default_factory=list)  # None for an automated player
     bots: dict[int, AutomatedPlayer] = field(default_factory=dict)
     bot_task: asyncio.Task | None = None
+    actions: int = 0  # saved moves and resignations
     version: int = 1
     changed: asyncio.Condition = field(default_factory=asyncio.Condition)
 
@@ -138,6 +143,48 @@ class Room:
 
 
 rooms: dict[str, Room] = {}
+
+
+def restore(saved: SavedGame) -> Room:
+    """Play a saved game again, up to where it was."""
+    halma = Halma(saved.size, saved.players, saved.teams, saved.home_deadline, saved.first)
+    for action in saved.actions:
+        if action.start is None:
+            halma.resign(action.seat)
+        else:
+            halma.move(parse(action.start), parse(action.end))
+    return Room(
+        id=saved.id,
+        halma=halma,
+        names=[seat.name for seat in saved.seats],
+        token_hashes=[seat.token_hash for seat in saved.seats],
+        bots={seat.seat: AutomatedPlayer(seat.seat) for seat in saved.seats if seat.automated},
+        actions=len(saved.actions),
+    )
+
+
+# Changes are saved before they are made, so that a failure to save leaves the game as it was
+
+
+def play(room: Room, start: str, end: str) -> None:
+    """Make a move for the seat whose turn it is."""
+    squares = parse(start), parse(end)
+    room.halma.find_path(*squares)  # refuses an illegal move
+    save_action(room, room.halma.to_move, start, end)
+    room.halma.move(*squares)
+
+
+def leave(room: Room, seat: int) -> None:
+    save_action(room, seat)
+    room.halma.resign(seat)
+
+
+def save_action(room: Room, seat: int, start: str | None = None, end: str | None = None) -> None:
+    number = room.actions + 1
+    app.state.storage.add(
+        SavedAction(game_id=room.id, number=number, seat=seat, start=start, end=end)
+    )
+    room.actions = number
 
 
 class ApiError(Exception):
@@ -191,6 +238,11 @@ def game_out(room: Room) -> GameOut:
 async def announce(room: Room) -> None:
     """Tell everyone watching about a change, and let the automated players respond to it."""
     await room.publish()
+    start_bots(room)
+
+
+def start_bots(room: Room) -> None:
+    """Let the automated players move if it is their turn and they are not at it already."""
     if room.bot_to_move and (room.bot_task is None or room.bot_task.done()):
         room.bot_task = asyncio.create_task(play_bots(room))
 
@@ -204,16 +256,20 @@ async def play_bots(room: Room) -> None:
         halma = room.halma
         moves = [path_out(path) for path in halma.legal_paths(halma.to_move)]
         choice = room.bots[halma.to_move].choose(game_out(room).model_dump(by_alias=True), moves)
-        halma.move(parse(choice["from"]), parse(choice["to"]))
+        play(room, choice["from"], choice["to"])
         await room.publish()
 
 
 # Shared checks
 
 
-def find_room(game_id: str) -> Room:
+async def find_room(game_id: str) -> Room:
     if game_id not in rooms:
-        raise ApiError(404, "game_not_found", f"No game {game_id}")
+        saved = app.state.storage.load(game_id)
+        if saved is None:
+            raise ApiError(404, "game_not_found", f"No game {game_id}")
+        rooms[game_id] = restore(saved)
+    start_bots(rooms[game_id])  # the server may have stopped during their turn
     return rooms[game_id]
 
 
@@ -221,11 +277,16 @@ def find_seat(
     room: Annotated[Room, Depends(find_room)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
 ) -> int:
-    given = credentials.credentials.encode() if credentials else b""
-    for seat, token in enumerate(room.tokens, start=1):
-        if token and secrets.compare_digest(token.encode(), given):
+    given = hash_token(credentials.credentials) if credentials else ""
+    for seat, token_hash in enumerate(room.token_hashes, start=1):
+        if token_hash and secrets.compare_digest(token_hash, given):
             return seat
     raise ApiError(401, "invalid_token", "Send the token you got when joining this game")
+
+
+def hash_token(token: str) -> str:
+    """Only this is stored, so the database does not give access to anyone's seat."""
+    return sha256(token.encode()).hexdigest()
 
 
 def require_playing(room: Room) -> None:
@@ -242,9 +303,18 @@ SeatDep = Annotated[int, Depends(find_seat)]
 # Endpoints
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.storage = Storage()
+    yield
+    rooms.clear()
+    app.state.storage.close()
+
+
 app = FastAPI(
     title="Halma API",
     version="1.0.0",
+    lifespan=lifespan,
     responses={"4XX": {"model": Problem, "description": "Error with a stable `code`"}},
 )
 router = APIRouter(prefix="/api")
@@ -270,6 +340,7 @@ async def create_game(body: NewGame) -> GameOut:
     except ValueError as error:
         raise ApiError(422, "invalid_settings", str(error))
     room = Room(id=secrets.token_urlsafe(8), halma=halma)
+    app.state.storage.add(SavedGame(id=room.id, first=halma.to_move, **body.model_dump()))
     rooms[room.id] = room
     return game_out(room)
 
@@ -283,10 +354,21 @@ async def join_game(room: RoomDep, body: NewPlayer) -> Joined:
     if body.automated:
         if len(room.bots) == len(room.halma.seats) - 1:
             raise ApiError(409, "person_needed", "At least one seat has to be for a person")
-        room.bots[seat] = AutomatedPlayer(seat)
     token = None if body.automated else secrets.token_urlsafe(24)
+    token_hash = hash_token(token) if token else None
+    app.state.storage.add(
+        SavedSeat(
+            game_id=room.id,
+            seat=seat,
+            name=body.name,
+            automated=body.automated,
+            token_hash=token_hash,
+        )
+    )
+    if body.automated:
+        room.bots[seat] = AutomatedPlayer(seat)
     room.names.append(body.name)
-    room.tokens.append(token)
+    room.token_hashes.append(token_hash)
     joined = Joined(seat=seat, token=token, game=game_out(room))
     await announce(room)
     return joined
@@ -324,7 +406,7 @@ async def play_move(room: RoomDep, seat: SeatDep, body: NewMove) -> GameOut:
     if seat != halma.to_move:
         raise ApiError(409, "not_your_turn", f"Seat {halma.to_move} is to move")
     try:
-        halma.move(parse(body.from_), parse(body.to))
+        play(room, body.from_, body.to)
     except IllegalMove as error:
         raise ApiError(422, "illegal_move", str(error))
     state = game_out(room)
@@ -338,7 +420,7 @@ async def resign(room: RoomDep, seat: SeatDep) -> GameOut:
     require_playing(room)
     if seat not in room.halma.active:
         raise ApiError(409, "already_out", "You are already out of this game")
-    room.halma.resign(seat)
+    leave(room, seat)
     state = game_out(room)
     await announce(room)
     return state

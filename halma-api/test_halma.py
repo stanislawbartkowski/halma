@@ -1,10 +1,8 @@
 import asyncio
 
 import pytest
-from fastapi.testclient import TestClient
 
 import api
-from api import app
 from halma import Halma, IllegalMove, label, parse
 
 
@@ -130,11 +128,6 @@ def test_resigning_ends_the_game_for_a_team():
 # HTTP
 
 
-@pytest.fixture
-def client():
-    return TestClient(app)
-
-
 def start(client, **settings):
     game = client.post("/api/games", json={"size": 8, **settings}).json()
     url = f"/api/games/{game['id']}"
@@ -202,7 +195,7 @@ def test_resign_and_event_stream(client):
 def test_event_stream_during_a_game(client, monkeypatch):
     """Reads the stream from the endpoint, because the test client waits for a response to end."""
     url, _, game = start(client)
-    room = api.find_room(game["id"])
+    room = api.rooms[game["id"]]
     move = client.get(f"{url}/legal-moves").json()[0]
     body = api.NewMove(**{"turn": 1, "from": move["from"], "to": move["to"]})
 

@@ -114,7 +114,7 @@ test("a move with the keyboard, shown as an animation", async ({ page, request }
 
 test("a game that the server does not know", async ({ page }) => {
   await page.goto("/games/missing");
-  await expect(headline(page)).toHaveText("This game is gone");
+  await expect(headline(page)).toHaveText("Game not found");
 });
 
 test("the largest board fits on a phone", async ({ page }) => {

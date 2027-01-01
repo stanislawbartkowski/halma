@@ -125,8 +125,8 @@ class Halma:
             for _, path in sorted(self.paths_from(seat, origin).items())
         ]
 
-    def move(self, origin: Square, destination: Square) -> Move:
-        """Play a move for the seat whose turn it is."""
+    def find_path(self, origin: Square, destination: Square) -> list[Square]:
+        """The route of a move for the seat whose turn it is, if the move is legal."""
         if self.result:
             raise IllegalMove("The game is over")
         seat = self.to_move
@@ -135,7 +135,12 @@ class Halma:
         path = self.paths_from(seat, origin).get(destination)
         if path is None:
             raise IllegalMove(f"{label(origin)} cannot reach {label(destination)}")
+        return path
 
+    def move(self, origin: Square, destination: Square) -> Move:
+        """Play a move for the seat whose turn it is."""
+        path = self.find_path(origin, destination)
+        seat = self.to_move
         self.pieces[seat].remove(origin)
         self.pieces[seat].add(destination)
         played = Move(self.turn, seat, path)

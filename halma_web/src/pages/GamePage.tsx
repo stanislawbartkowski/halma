@@ -88,7 +88,7 @@ function GameView({ id }: { id: string }) {
             <p role="alert">
               {connection === "lost"
                 ? "The connection was lost. Trying again…"
-                : "This game is no longer on the server."}
+                : "The server no longer has this game."}
             </p>
           )}
           <Actions game={game} you={you} />
@@ -191,8 +191,8 @@ function Gone() {
   return (
     <main className="message">
       <title>Game not found · Halma</title>
-      <h1>This game is gone</h1>
-      <p>The server keeps games in memory, so they are lost when it restarts.</p>
+      <h1>Game not found</h1>
+      <p>The server has no game at this address.</p>
       <Link to="/" className="primary">
         New game
       </Link>

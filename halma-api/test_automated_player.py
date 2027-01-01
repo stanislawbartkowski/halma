@@ -1,9 +1,7 @@
 import random
 
 import pytest
-from fastapi.testclient import TestClient
 
-from api import app
 from automated_player import AutomatedPlayer
 
 
@@ -37,8 +35,7 @@ def test_breaks_other_ties_at_random_but_repeatably_with_a_seed():
 
 
 @pytest.mark.parametrize("settings", [{"size": 8}, {"size": 16, "players": 4}])
-def test_plays_a_whole_game(settings):
-    client = TestClient(app)
+def test_plays_a_whole_game(client, settings):
     game = client.post("/api/games", json=settings).json()
     url = f"/api/games/{game['id']}"
     players, auth = {}, {}

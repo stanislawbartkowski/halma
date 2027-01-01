@@ -32,8 +32,8 @@ the way there. With the keyboard, use Tab, Enter, and Escape to put a piece back
 Your pieces have to fill the corner outlined in your colour. Faint lines show the moves since your last
 one. The full rules are in the [terminal client's README](../halma_text/README.md#rules).
 
-You can reload the page or come back to its address later: the browser remembers your seat. The server
-keeps games in memory, so they are gone when it restarts.
+You can reload the page or come back to its address later: the browser remembers your seat, and the
+server saves every move. If the server stops, the page waits, and the game goes on when it is back.
 
 ## Change it
 
@@ -62,4 +62,4 @@ npx playwright install chromium   # once, before the first browser test
 npm run test:browser              # whole games in a real browser
 ```
 
-The browser tests build the pages and start their own server.
+The browser tests build the pages and start their own server, with its own database.

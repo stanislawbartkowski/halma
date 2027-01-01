@@ -1,17 +1,13 @@
 import time
 
 import pytest
-from fastapi.testclient import TestClient
 
-import api
 from automated_player import AutomatedPlayer
 
 
-@pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setattr(api, "BOT_PAUSE_SECONDS", 0)
-    with TestClient(api.app) as client:  # one event loop for the whole test, so that bots can play
-        yield client
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr("api.BOT_PAUSE_SECONDS", 0)
 
 
 def join(client, url, **player):

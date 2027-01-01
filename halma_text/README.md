@@ -102,7 +102,6 @@ single turn. Bring your last pieces along too, because one left behind can get b
 ## If something goes wrong
 
 - **"Cannot reach the Halma server"**: start the server (step 1), or check the address you gave.
-- **"The game cannot go on: No game ..."**: the server restarted, which clears all games. Start a new one.
 - **The game never ends**: an opponent's piece stuck in its home corner keeps you from filling that
   camp. This is rare. Type `quit` and start again.
 
