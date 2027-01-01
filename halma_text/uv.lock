@@ -98,7 +98,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.115" },
+    { name = "fastapi", specifier = ">=0.138" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
 

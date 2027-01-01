@@ -63,8 +63,8 @@ def animate(game: dict, delay: float) -> None:
 def play(client: httpx.Client, size: int, delay: float = 0, max_turns: int = 2000) -> dict:
     """Play a whole game. With a delay, show every move as it is made."""
     settings = {"size": size, "home_deadline": HOME_DEADLINE.get(size)}
-    game = client.post("/games", json=settings).raise_for_status().json()
-    url = f"/games/{game['id']}"
+    game = client.post("/api/games", json=settings).raise_for_status().json()
+    url = f"/api/games/{game['id']}"
     bots, tokens = {}, {}
     for name in ("Ann", "Bob"):
         joined = client.post(f"{url}/players", json={"name": name}).raise_for_status().json()

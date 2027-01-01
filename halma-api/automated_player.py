@@ -5,7 +5,8 @@ It works on the JSON the API returns and does no networking itself:
     player = AutomatedPlayer(seat=1)
     move = player.choose(game, legal_moves)  # one of legal_moves, ready to post
 
-`game` is the state from GET /games/{id} and `legal_moves` the list from GET /games/{id}/legal-moves.
+`game` is the state from GET /api/games/{id} and `legal_moves` the list from
+GET /api/games/{id}/legal-moves.
 """
 
 import random

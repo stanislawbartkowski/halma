@@ -1,0 +1,117 @@
+import { useMutation } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { Board } from "../board/Board";
+import { startingPosition } from "../board/start";
+import { cornersFor, type Settings } from "../game/seats";
+import { startGame } from "../game/startGame";
+import { Wordmark } from "./Wordmark";
+
+const FIRST_GAME: Settings = { opponents: 1, size: 8, seat: 1 };
+
+export function SetupPage() {
+  const navigate = useNavigate();
+  const lastGame = useLocation().state as Settings | null;
+  const [settings, setSettings] = useState(lastGame ?? FIRST_GAME);
+  const start = useMutation({
+    mutationFn: startGame,
+    onSuccess: (id) => navigate(`/games/${id}`),
+  });
+
+  const { opponents, seat } = settings;
+  // More than two players need the 16 board
+  const size = opponents === 1 ? settings.size : 16;
+  const chosen = { ...settings, size } as Settings;
+
+  function chooseOpponents(next: Settings["opponents"]) {
+    const corner = cornersFor(opponents)[seat - 1]!;
+    const sameCorner = cornersFor(next).indexOf(corner) + 1;
+    setSettings({ ...settings, opponents: next, seat: sameCorner || 1 });
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    start.mutate(chosen);
+  }
+
+  return (
+    <main className="setup">
+      <title>Halma</title>
+      <div className="intro">
+        <h1>
+          <Wordmark />
+        </h1>
+        <p className="lead">
+          Step to the next square, or leap over pieces, yours or theirs. Be the first to fill the
+          opposite corner.
+        </p>
+        <form onSubmit={submit}>
+          <Choice
+            legend="Opponents"
+            options={([1, 2, 3] as const).map((value) => ({ value, label: String(value) }))}
+            value={opponents}
+            onChange={chooseOpponents}
+          />
+          <Choice
+            legend="Board"
+            options={([8, 10, 16] as const).map((value) => ({
+              value,
+              label: `${value} × ${value}`,
+              disabled: opponents > 1 && value !== 16,
+            }))}
+            value={size}
+            onChange={(value) => setSettings({ ...settings, size: value })}
+            note={opponents > 1 ? "Two or three opponents need the largest board." : undefined}
+          />
+          <Choice
+            legend="Your corner"
+            options={cornersFor(opponents).map((label, index) => ({ value: index + 1, label }))}
+            value={seat}
+            onChange={(value) => setSettings({ ...settings, seat: value })}
+          />
+          <button className="primary" disabled={start.isPending || start.isSuccess}>
+            Start game
+          </button>
+          {start.error && <p role="alert">{start.error.message}</p>}
+        </form>
+      </div>
+      <div className="board-frame">
+        <Board
+          size={size}
+          players={startingPosition(chosen)}
+          yourSeat={seat}
+          label="Starting position"
+        />
+      </div>
+    </main>
+  );
+}
+
+function Choice<T extends number>(props: {
+  legend: string;
+  options: { value: T; label: string; disabled?: boolean }[];
+  value: T;
+  onChange: (value: T) => void;
+  note?: string;
+}) {
+  return (
+    <fieldset className="choice">
+      <legend>{props.legend}</legend>
+      <div className="options">
+        {props.options.map(({ value, label, disabled }) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name={props.legend}
+              checked={value === props.value}
+              disabled={disabled}
+              onChange={() => props.onChange(value)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      {props.note && <p className="note">{props.note}</p>}
+    </fieldset>
+  );
+}

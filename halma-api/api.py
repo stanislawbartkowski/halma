@@ -4,19 +4,25 @@ Games live in memory, so run a single process; a restart clears them.
 """
 
 import asyncio
+import os
 import secrets
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from automated_player import AutomatedPlayer
 from halma import Halma, IllegalMove, Move, label, parse
 
 KEEPALIVE_SECONDS = 15
+# Before each move of an automated player, so that people can follow the game
+BOT_PAUSE_SECONDS = float(os.environ.get("HALMA_BOT_PAUSE", "0.6"))
+WEB_PAGES = Path(__file__).parent.parent / "halma_web" / "dist"
 
 SquareName = Annotated[str, Field(pattern=r"^[a-p]([1-9]|1[0-6])$", examples=["c3"])]
 
@@ -37,6 +43,7 @@ class NewGame(BaseModel):
 class NewPlayer(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=40)
+    automated: bool = Field(False, description="The server plays this seat")
 
 
 class NewMove(BaseModel):
@@ -60,6 +67,7 @@ class MoveOut(PathOut):
 class PlayerOut(BaseModel):
     seat: int
     name: str | None = Field(description="null while the seat is open")
+    automated: bool = Field(description="true if the server plays this seat")
     active: bool = Field(description="false once the player has resigned or been eliminated")
     home: list[SquareName]
     target: list[SquareName]
@@ -86,7 +94,9 @@ class GameOut(BaseModel):
 
 class Joined(BaseModel):
     seat: int
-    token: str = Field(description="Secret for this seat. Shown once.")
+    token: str | None = Field(
+        description="Secret for this seat. Shown once. null for an automated player"
+    )
     game: GameOut
 
 
@@ -103,7 +113,9 @@ class Room:
     id: str
     halma: Halma
     names: list[str] = field(default_factory=list)
-    tokens: list[str] = field(default_factory=list)
+    tokens: list[str | None] = field(default_factory=list)  # None for an automated player
+    bots: dict[int, AutomatedPlayer] = field(default_factory=dict)
+    bot_task: asyncio.Task | None = None
     version: int = 1
     changed: asyncio.Condition = field(default_factory=asyncio.Condition)
 
@@ -112,6 +124,12 @@ class Room:
         if self.halma.result:
             return "finished"
         return "playing" if len(self.names) == len(self.halma.seats) else "waiting"
+
+    @property
+    def bot_to_move(self) -> bool:
+        """Automated players stop once every person has left, so no game runs on unattended."""
+        people = self.halma.active - self.bots.keys()
+        return self.status == "playing" and bool(people) and self.halma.to_move in self.bots
 
     async def publish(self) -> None:
         async with self.changed:
@@ -154,6 +172,7 @@ def game_out(room: Room) -> GameOut:
             PlayerOut(
                 seat=seat,
                 name=room.names[seat - 1] if seat <= len(room.names) else None,
+                automated=seat in room.bots,
                 active=seat in halma.active,
                 home=names(halma.home[seat]),
                 target=names(halma.target[seat]),
@@ -164,6 +183,29 @@ def game_out(room: Room) -> GameOut:
         last_move=move_out(halma.history[-1]) if halma.history else None,
         result=vars(halma.result) if halma.result else None,
     )
+
+
+# Automated players
+
+
+async def announce(room: Room) -> None:
+    """Tell everyone watching about a change, and let the automated players respond to it."""
+    await room.publish()
+    if room.bot_to_move and (room.bot_task is None or room.bot_task.done()):
+        room.bot_task = asyncio.create_task(play_bots(room))
+
+
+async def play_bots(room: Room) -> None:
+    """Play automated moves until a person is to move or the game ends."""
+    while room.bot_to_move:
+        await asyncio.sleep(BOT_PAUSE_SECONDS)
+        if not room.bot_to_move:  # someone resigned in the meantime
+            return
+        halma = room.halma
+        moves = [path_out(path) for path in halma.legal_paths(halma.to_move)]
+        choice = room.bots[halma.to_move].choose(game_out(room).model_dump(by_alias=True), moves)
+        halma.move(parse(choice["from"]), parse(choice["to"]))
+        await room.publish()
 
 
 # Shared checks
@@ -181,7 +223,7 @@ def find_seat(
 ) -> int:
     given = credentials.credentials.encode() if credentials else b""
     for seat, token in enumerate(room.tokens, start=1):
-        if secrets.compare_digest(token.encode(), given):
+        if token and secrets.compare_digest(token.encode(), given):
             return seat
     raise ApiError(401, "invalid_token", "Send the token you got when joining this game")
 
@@ -205,6 +247,7 @@ app = FastAPI(
     version="1.0.0",
     responses={"4XX": {"model": Problem, "description": "Error with a stable `code`"}},
 )
+router = APIRouter(prefix="/api")
 
 
 @app.exception_handler(ApiError)
@@ -219,7 +262,7 @@ async def on_invalid_request(request: Request, error: RequestValidationError):
     return JSONResponse({"code": "invalid_request", "detail": f"{where}: {first['msg']}"}, 422)
 
 
-@app.post("/games", status_code=201)
+@router.post("/games", status_code=201)
 async def create_game(body: NewGame) -> GameOut:
     """Set up a board with open seats. Who moves first is random."""
     try:
@@ -231,26 +274,31 @@ async def create_game(body: NewGame) -> GameOut:
     return game_out(room)
 
 
-@app.post("/games/{game_id}/players", status_code=201)
+@router.post("/games/{game_id}/players", status_code=201)
 async def join_game(room: RoomDep, body: NewPlayer) -> Joined:
     """Take the next open seat. The game starts when the last seat fills."""
     if room.status != "waiting":
         raise ApiError(409, "game_full", "Every seat is taken")
-    token = secrets.token_urlsafe(24)
+    seat = len(room.names) + 1
+    if body.automated:
+        if len(room.bots) == len(room.halma.seats) - 1:
+            raise ApiError(409, "person_needed", "At least one seat has to be for a person")
+        room.bots[seat] = AutomatedPlayer(seat)
+    token = None if body.automated else secrets.token_urlsafe(24)
     room.names.append(body.name)
     room.tokens.append(token)
-    joined = Joined(seat=len(room.names), token=token, game=game_out(room))
-    await room.publish()
+    joined = Joined(seat=seat, token=token, game=game_out(room))
+    await announce(room)
     return joined
 
 
-@app.get("/games/{game_id}")
+@router.get("/games/{game_id}")
 async def get_game(room: RoomDep) -> GameOut:
     """The whole position. Enough to draw the board."""
     return game_out(room)
 
 
-@app.get("/games/{game_id}/legal-moves")
+@router.get("/games/{game_id}/legal-moves")
 async def get_legal_moves(
     room: RoomDep, origin: Annotated[SquareName | None, Query(alias="from")] = None
 ) -> list[PathOut]:
@@ -260,13 +308,13 @@ async def get_legal_moves(
     return [PathOut(**path_out(p)) for p in paths if origin is None or label(p[0]) == origin]
 
 
-@app.get("/games/{game_id}/moves")
+@router.get("/games/{game_id}/moves")
 async def get_moves(room: RoomDep) -> list[MoveOut]:
     """Every move so far, oldest first."""
     return [move_out(move) for move in room.halma.history]
 
 
-@app.post("/games/{game_id}/moves", status_code=201)
+@router.post("/games/{game_id}/moves", status_code=201)
 async def play_move(room: RoomDep, seat: SeatDep, body: NewMove) -> GameOut:
     """Move one piece. The server finds the route, including chains of jumps."""
     require_playing(room)
@@ -280,11 +328,11 @@ async def play_move(room: RoomDep, seat: SeatDep, body: NewMove) -> GameOut:
     except IllegalMove as error:
         raise ApiError(422, "illegal_move", str(error))
     state = game_out(room)
-    await room.publish()
+    await announce(room)
     return state
 
 
-@app.post("/games/{game_id}/resign")
+@router.post("/games/{game_id}/resign")
 async def resign(room: RoomDep, seat: SeatDep) -> GameOut:
     """Leave the game. In team play this ends it for your team."""
     require_playing(room)
@@ -292,11 +340,11 @@ async def resign(room: RoomDep, seat: SeatDep) -> GameOut:
         raise ApiError(409, "already_out", "You are already out of this game")
     room.halma.resign(seat)
     state = game_out(room)
-    await room.publish()
+    await announce(room)
     return state
 
 
-@app.get("/games/{game_id}/events", response_class=StreamingResponse)
+@router.get("/games/{game_id}/events", response_class=StreamingResponse)
 async def stream_events(room: RoomDep):
     """Server-Sent Events: the game now, then again after every change."""
 
@@ -318,3 +366,8 @@ async def stream_events(room: RoomDep):
     return StreamingResponse(
         events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
     )
+
+
+app.include_router(router)
+if WEB_PAGES.is_dir():  # built with npm run build in halma_web
+    app.frontend("/", directory=WEB_PAGES)

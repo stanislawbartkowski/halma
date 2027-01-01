@@ -17,8 +17,8 @@ class GameClient:
     def __init__(self, http: httpx.Client, size: int, seats: int):
         self.http = http
         self.tokens: dict[int, str] = {}
-        self.state = self._send("POST", "/games", {"size": size, "players": seats})
-        self.url = f"/games/{self.state['id']}"
+        self.state = self._send("POST", "/api/games", {"size": size, "players": seats})
+        self.url = f"/api/games/{self.state['id']}"
 
     def join(self, name: str) -> int:
         """Take the next open seat and return its number."""

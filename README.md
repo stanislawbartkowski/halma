@@ -2,8 +2,8 @@
 
 [![Tests](https://github.com/stanislawbartkowski/halma/actions/workflows/tests.yml/badge.svg)](https://github.com/stanislawbartkowski/halma/actions/workflows/tests.yml)
 
-The board game [Halma](https://en.wikipedia.org/wiki/Halma) in Python. Play against automated players
-in your terminal, or build your own client on the HTTP API.
+The board game [Halma](https://en.wikipedia.org/wiki/Halma). Play against automated players in your
+browser or your terminal, or build your own client on the HTTP API.
 
 ```
    a b c d e f g h
@@ -21,16 +21,25 @@ in your terminal, or build your own client on the HTTP API.
 Each player starts in one corner and races to fill the opposite one. A piece steps to a neighbouring
 square, or jumps over other pieces, several in a row if they line up.
 
-## Play
+## Play in the browser
 
-You need [uv](https://docs.astral.sh/uv/). Get the code and start the server:
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 26 or newer. Get the code,
+build the pages once, and start the server:
 
 ```
 git clone https://github.com/stanislawbartkowski/halma.git
-cd halma/halma-api
+cd halma/halma_web
+npm ci
+npm run build
+cd ../halma-api
 uv run uvicorn api:app
 ```
 
+Open http://127.0.0.1:8000 and press **Start game**.
+
+## Play in the terminal
+
+This needs only uv. Start the server in the `halma-api` folder as above, without building the pages.
 Then, in a second terminal, start the game from the `halma` folder:
 
 ```
@@ -45,16 +54,19 @@ Press Enter three times for a short game against one opponent. The
 
 | Folder | What it is |
 |---|---|
-| [halma_text](halma_text/README.md) | The terminal client: you against one to three automated players |
+| [halma_web](halma_web/README.md) | The browser client, written in TypeScript with React |
+| [halma_text](halma_text/README.md) | The terminal client |
 | [halma-api](halma-api/README.md) | The server: rules, HTTP API, automated player, and a demo of two bots playing |
 
-The terminal client uses code from `halma-api`, so keep the two folders side by side.
+The clients use code from `halma-api`, so keep the folders side by side.
 
 ## Tests
 
-Run `uv run pytest` in each folder. The tests do not need a running server.
+Run `uv run pytest` in `halma-api` and `halma_text`, and see the [halma_web README](halma_web/README.md#tests)
+for the browser client. The tests do not need a running server.
 
-GitHub runs them on every pull request and every push to `main`, on Python 3.11 to 3.15.
+GitHub runs them all on every pull request and every push to `main`, the Python ones on Python 3.11 to
+3.15.
 
 ## License
 

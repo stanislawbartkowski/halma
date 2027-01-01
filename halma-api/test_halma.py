@@ -136,8 +136,8 @@ def client():
 
 
 def start(client, **settings):
-    game = client.post("/games", json={"size": 8, **settings}).json()
-    url = f"/games/{game['id']}"
+    game = client.post("/api/games", json={"size": 8, **settings}).json()
+    url = f"/api/games/{game['id']}"
     auth = {}
     for name in ("Ann", "Bob"):
         joined = client.post(f"{url}/players", json={"name": name}).json()
@@ -146,9 +146,9 @@ def start(client, **settings):
 
 
 def test_lobby(client):
-    game = client.post("/games", json={}).json()
+    game = client.post("/api/games", json={}).json()
     assert (game["size"], game["status"], game["to_move"]) == (16, "waiting", None)
-    url = f"/games/{game['id']}"
+    url = f"/api/games/{game['id']}"
     joined = client.post(f"{url}/players", json={"name": "Ann"}).json()
     early = client.post(f"{url}/resign", headers={"Authorization": f"Bearer {joined['token']}"})
     assert (early.status_code, early.json()["code"]) == (409, "game_not_started")
@@ -227,6 +227,6 @@ def test_event_stream_during_a_game(client, monkeypatch):
 
 
 def test_other_errors(client):
-    assert client.get("/games/missing").json()["code"] == "game_not_found"
-    bad = client.post("/games", json={"size": 8, "players": 4})
+    assert client.get("/api/games/missing").json()["code"] == "game_not_found"
+    bad = client.post("/api/games", json={"size": 8, "players": 4})
     assert (bad.status_code, bad.json()["code"]) == (422, "invalid_settings")

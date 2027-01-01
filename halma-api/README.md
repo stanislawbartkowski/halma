@@ -18,16 +18,20 @@ To watch two bots play a game over HTTP, run `uv run demo.py 8` (or 10, or 16) i
 Each piece moves along its path one square at a time. Change the speed with `--delay 0.5` (seconds
 per square), or use `--delay 0` to see only the final board.
 
-## Play in the terminal
+## Play without writing requests
 
-To play against automated players without writing any requests, use [halma_text](../halma_text/README.md).
+Use the browser client, [halma_web](../halma_web/README.md), or the terminal client,
+[halma_text](../halma_text/README.md). Once you have built the browser client, this server also serves
+its pages, at http://127.0.0.1:8000. If a page is open when you stop the server, press Ctrl+C twice.
 
 ## Endpoints
+
+All addresses start with `/api`, for example `/api/games`.
 
 | Method and path | Token | What it does |
 |---|---|---|
 | `POST /games` | | Create a game: `size`, `players`, `teams`, `home_deadline` |
-| `POST /games/{id}/players` | | Take the next open seat; returns that seat's secret token |
+| `POST /games/{id}/players` | | Take the next open seat; returns that seat's secret token. With `"automated": true`, the server plays the seat |
 | `GET /games/{id}` | | Full position |
 | `GET /games/{id}/legal-moves?from=c3` | | Moves open to the seat whose turn it is; `from` is optional |
 | `POST /games/{id}/moves` | yes | Play `{"turn": 1, "from": "a4", "to": "a5"}` |
@@ -37,14 +41,20 @@ To play against automated players without writing any requests, use [halma_text]
 
 Send the token as `Authorization: Bearer <token>`.
 
+## Automated players
+
+The server moves for an automated seat 0.6 seconds after its turn starts, so that people can follow the
+game. Set the environment variable `HALMA_BOT_PAUSE` to change the number of seconds. At least one seat
+has to be for a person, and the automated players stop when every person has left the game.
+
 ## Play with curl
 
 ```
-curl localhost:8000/games -H 'Content-Type: application/json' -d '{"size": 8}'
-curl localhost:8000/games/GAME_ID/players -H 'Content-Type: application/json' -d '{"name": "Ann"}'
-curl localhost:8000/games/GAME_ID/players -H 'Content-Type: application/json' -d '{"name": "Bob"}'
-curl localhost:8000/games/GAME_ID/legal-moves
-curl localhost:8000/games/GAME_ID/moves -H 'Authorization: Bearer TOKEN' \
+curl localhost:8000/api/games -H 'Content-Type: application/json' -d '{"size": 8}'
+curl localhost:8000/api/games/GAME_ID/players -H 'Content-Type: application/json' -d '{"name": "Ann"}'
+curl localhost:8000/api/games/GAME_ID/players -H 'Content-Type: application/json' -d '{"name": "Bob"}'
+curl localhost:8000/api/games/GAME_ID/legal-moves
+curl localhost:8000/api/games/GAME_ID/moves -H 'Authorization: Bearer TOKEN' \
   -H 'Content-Type: application/json' -d '{"turn": 1, "from": "a4", "to": "a5"}'
 ```
 
@@ -69,7 +79,7 @@ Every error is `{"code": "...", "detail": "..."}`. Match on `code`.
 |---|---|
 | 401 | `invalid_token` |
 | 404 | `game_not_found` |
-| 409 | `game_full`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out` |
+| 409 | `game_full`, `person_needed`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out` |
 | 422 | `illegal_move`, `invalid_settings`, `invalid_request` |
 
 ## Rules the source leaves open

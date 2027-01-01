@@ -38,3 +38,31 @@ jobs:
           cache-suffix: ${{ matrix.project }}
       # --locked fails if uv.lock does not match pyproject.toml
       - run: uv run --locked pytest
+
+  web:
+    name: halma_web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: halma_web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: halma_web/.nvmrc
+          cache: npm
+          cache-dependency-path: halma_web/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          working-directory: halma-api
+      - run: npm ci
+      - name: Check that the API types are up to date
+        run: npm run types && git diff --exit-code src/api/schema.d.ts
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
