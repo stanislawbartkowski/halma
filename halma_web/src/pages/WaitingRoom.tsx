@@ -14,6 +14,7 @@ export function WaitingRoom({ game, you }: { game: Game; you: You | null }) {
   const giveBack = useGiveSeatBack(game.id, you);
   const busy = take.isPending || giveBack.isPending;
   const error = take.error ?? giveBack.error;
+  const automated = game.players.find((player) => player.automated);
   const openSeats = game.players.filter((player) => player.name === null);
 
   return (
@@ -25,7 +26,9 @@ export function WaitingRoom({ game, you }: { game: Game; you: You | null }) {
             key={seat}
             className={you ? undefined : "primary seat"}
             disabled={busy}
-            onClick={() => take.mutate({ seat, automated: you !== null })}
+            onClick={() =>
+              take.mutate(you ? { seat, automated: true, like: automated } : { seat, automated: false })
+            }
           >
             {you ? (
               `Let the computer play ${SEAT_NAMES[seat - 1]}`
@@ -50,7 +53,7 @@ export function WaitingRoom({ game, you }: { game: Game; you: You | null }) {
             log in
           </Link>{" "}
           first.
-          {!game.players.some((player) => player.automated) &&
+          {!automated &&
             " If everyone does, the game counts for the scores."}
         </p>
       )}

@@ -6,6 +6,9 @@ export type Settings = {
   invited: 0 | 1 | 2 | 3;
   size: 8 | 10 | 16;
   seat: number;
+  /** How the automated players play. The server has a default for both. */
+  strategy?: string | null;
+  level?: string | null;
 };
 
 export const SEAT_NAMES = ["Red", "Blue", "Yellow", "Black"];
@@ -42,11 +45,14 @@ export function settingsOf(game: Game, yourSeat: number | null): Settings | null
     (player) => player.seat !== yourSeat && player.name !== EMPTY_CORNER,
   );
   if (!yourSeat || opponents.length === 0) return null;
+  const automated = opponents.find((player) => player.automated);
   return {
     opponents: opponents.length,
     invited: opponents.filter((player) => !player.automated).length,
     size: game.size,
     seat: yourSeat,
+    strategy: automated?.strategy,
+    level: automated?.level,
   } as Settings;
 }
 

@@ -6,6 +6,8 @@ const player = (seat: number, name: string, more = {}) => ({
   seat,
   name,
   automated: seat !== 1,
+  strategy: seat === 1 ? null : "rival",
+  level: seat === 1 ? null : "hard",
   active: true,
   home: [],
   target: [],
@@ -71,7 +73,8 @@ test("the next game can have the same settings", () => {
     player(3, "Bob", { automated: false }),
     player(4, "Black"),
   ];
-  const settings = { opponents: 2, invited: 1, size: 16, seat: 2 };
+  const computer = { strategy: "rival", level: "hard" };
+  const settings = { opponents: 2, invited: 1, size: 16, seat: 2, ...computer };
   expect(settingsOf(game({ size: 16, players }), 2)).toEqual(settings);
   expect(settingsOf(game({ size: 16, players }), null)).toBeNull();
 });

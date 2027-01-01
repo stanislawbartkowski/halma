@@ -86,6 +86,8 @@ class SavedSeat(Base):
     seat: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     automated: Mapped[bool]
+    strategy: Mapped[str | None]  # only for an automated player, like its level
+    level: Mapped[str | None]
     token_hash: Mapped[str | None]  # only for a guest
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="fk_seats_user_id"))
     won: Mapped[bool | None]  # null until the game is over

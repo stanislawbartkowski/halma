@@ -9,6 +9,7 @@ import httpx
 from automated_player import AutomatedPlayer
 from halma_text.board import SYMBOLS, TARGET, TRAIL, corner, draw
 from halma_text.client import ApiError, GameClient
+from strategies import DEFAULT, STRATEGIES
 
 MOVE = re.compile(r"([a-p]\d{1,2})(?:\s*(?:->|-|>)\s*|\s+)([a-p]\d{1,2})")
 HELP = """\
@@ -45,10 +46,11 @@ def main() -> None:
 
 def run(http: httpx.Client) -> None:
     seat, bots, size = ask_settings()
+    opponent = AutomatedPlayer(*ask_strategy())
     game = start_game(http, seat, bots, size)
     introduce(game, seat)
     try:
-        play(game, seat)
+        play(game, seat, opponent)
     except (Quit, KeyboardInterrupt, EOFError):
         with contextlib.suppress(ApiError):  # the game may already be over
             game.resign(seat)
@@ -61,27 +63,38 @@ def run(http: httpx.Client) -> None:
 
 def ask_settings() -> tuple[int, int, int]:
     """Your seat, how many automated players, and the board size."""
-    seat = ask_number("Your seat", [1, 2, 3, 4])
+    seat = ask("Your seat", [1, 2, 3, 4])
     if seat <= 2:
-        bots = ask_number("Automated players", [1, 2, 3])
+        bots = ask("Automated players", [1, 2, 3])
     else:
         print(f"Seat {seat} needs at least 2 automated players.")
-        bots = ask_number("Automated players", [2, 3])
+        bots = ask("Automated players", [2, 3])
     if bots > 1:
         print("Board size: 16, the only one for more than two players.")
         return seat, bots, 16
-    return seat, bots, ask_number("Board size", [8, 10, 16])
+    return seat, bots, ask("Board size", [8, 10, 16])
 
 
-def ask_number(question: str, options: list[int]) -> int:
-    """Ask until the answer is one of the options. Just Enter takes the first."""
+def ask_strategy() -> tuple[str, str]:
+    """How the automated players play, and how well."""
+    print()
+    for strategy in STRATEGIES.values():
+        print(f"  {strategy.id}: {strategy.description}")
+    strategy = STRATEGIES[ask("Strategy", list(STRATEGIES), DEFAULT)]
+    return strategy.id, ask("Level", list(strategy.levels), strategy.default_level)
+
+
+def ask(question: str, options: list, default=None):
+    """Ask until the answer is one of the options. Just Enter takes the default, or the first."""
+    default = options[0] if default is None else default
     choices = ", ".join(map(str, options))
     while True:
-        answer = input(f"{question} ({choices}) [{options[0]}]: ").strip()
+        answer = input(f"{question} ({choices}) [{default}]: ").strip().lower()
         if not answer:
-            return options[0]
-        if answer in map(str, options):
-            return int(answer)
+            return default
+        for option in options:
+            if answer == str(option):
+                return option
         print(f"Please enter one of: {choices}")
 
 
@@ -114,8 +127,8 @@ def introduce(game: GameClient, seat: int) -> None:
 # Playing
 
 
-def play(game: GameClient, seat: int) -> None:
-    bots = {number: AutomatedPlayer(number) for number in game.tokens if number != seat}
+def play(game: GameClient, seat: int, opponent: AutomatedPlayer) -> None:
+    """Play the game to its end. The opponent moves for every other seat."""
     trail: set[str] = set()  # squares passed since your last move
     print()
     while game.state["status"] == "playing":
@@ -125,7 +138,7 @@ def play(game: GameClient, seat: int) -> None:
             move = your_move(game)
             trail = set()
         else:
-            choice = bots[mover].choose(game.state, game.legal_moves())
+            choice = opponent.choose(game.state)
             move = game.move(choice["from"], choice["to"])
         trail |= set(move["path"][:-1])
         name = game.state["players"][mover - 1]["name"]

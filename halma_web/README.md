@@ -27,6 +27,9 @@ next to [halma-api](../halma-api), which runs the games.
 
 Choose the number of opponents, the board and your corner. With two opponents, one corner stays empty.
 
+You can also choose how the computer plays, and at which level. **Race** takes the fastest way to its corner.
+**Rival** also looks at how you will reply, and gets in your way, so it is the harder one to beat.
+
 On your turn, click one of your pieces, then one of the marked squares. Point at a marked square to see
 the way there. With the keyboard, use Tab, Enter, and Escape to put a piece back.
 
@@ -93,7 +96,7 @@ The page updates as you edit. To open it from another device, run `npm run dev -
 |---|---|
 | `src/pages` | The pages: setup, game and its waiting room, replay, your games, scores and login |
 | `src/board` | The board and its animation, and the small boards in the list of games |
-| `src/game` | Starting a game, your seat in it, following it through the server's event stream, and replaying it |
+| `src/game` | Starting a game, how the computer plays, your seat, following it through the server's event stream, and replaying it |
 | `src/api` | The API client. `schema.d.ts` is generated: run `npm run types` after changing the API |
 
 TypeScript stays at version 5 for now, because the tool that generates the types needs it.

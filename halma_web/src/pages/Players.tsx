@@ -1,6 +1,7 @@
 import type { Player } from "../api/client";
 import { PegIcon } from "../board/Peg";
 import { EMPTY_CORNER, nameOf, piecesInCamp } from "../game/seats";
+import { useHowItPlays } from "../game/strategies";
 
 /** Who plays, and how far they are. The current one is highlighted. */
 export function Players(props: {
@@ -8,6 +9,7 @@ export function Players(props: {
   yourSeat: number | null;
   current: number | null;
 }) {
+  const howItPlays = useHowItPlays();
   return (
     <ul className="players">
       {props.players.map((player) => {
@@ -22,7 +24,10 @@ export function Players(props: {
             aria-current={props.current === player.seat || undefined}
           >
             {!empty && <PegIcon seat={player.seat} />}
-            <span className="who">{nameOf(player, props.yourSeat)}</span>
+            <span className="who">
+              {nameOf(player, props.yourSeat)}
+              {player.automated && <small> {howItPlays(player)}</small>}
+            </span>
             {!empty && player.name && (
               <span className="arrived">
                 {player.active ? `${arrived} of ${total} in camp` : "resigned"}

@@ -15,7 +15,8 @@ The first run creates `.venv` and installs the dependencies.
 Interactive docs are at http://127.0.0.1:8000/docs. To run the tests: `uv run pytest`.
 
 To watch two bots play a game over HTTP, run `uv run demo.py 8` (or 10, or 16) in a second terminal.
-Each piece moves along its path one square at a time. Change the speed with `--delay 0.5` (seconds
+Add `--bots rival:hard race:medium` to choose [how they play](#strategies). Each piece moves along its path one
+square at a time. Change the speed with `--delay 0.5` (seconds
 per square), or use `--delay 0` to see only the final board.
 
 ## Play without writing requests
@@ -31,7 +32,7 @@ All addresses start with `/api`, for example `/api/games`.
 | Method and path | Token | What it does |
 |---|---|---|
 | `POST /games` | | Create a game: `size`, `players`, `teams`, `home_deadline`, `empty_seat` |
-| `POST /games/{id}/players` | | Take an open seat, the first one unless you send a `seat`; returns its secret token. With `"automated": true`, the server plays the seat |
+| `POST /games/{id}/players` | | Take an open seat, the first one unless you send a `seat`; returns its secret token. With `"automated": true`, the server plays the seat, with a `strategy` and a `level` if you send them |
 | `GET /games?offset=0` | login | The games of your account, the last played first, 20 at a time |
 | `GET /games/{id}` | | Full position |
 | `GET /games/{id}/seat` | optional | Which seat is yours |
@@ -44,6 +45,7 @@ All addresses start with `/api`, for example `/api/games`.
 | `GET /games/{id}/events` | | Server-Sent Events: the position now and after every change |
 | `GET /games/{id}/ratings` | | How the game changed the ratings of its players; empty if it does not count |
 | `GET /scores` | | The rating, wins and losses of every account that finished a game that counts |
+| `GET /strategies` | | How automated players can play, and the levels of each strategy |
 | `POST /accounts` | | Create an account from a `name` and a `password`, and log in |
 | `POST /session` | | Log in |
 | `GET /session` | | Who you are logged in as |
@@ -86,6 +88,27 @@ saved, and the ratings are worked out from that, so you can change the numbers i
 The server moves for an automated seat 0.6 seconds after its turn starts, so that people can follow the
 game. Set the environment variable `HALMA_BOT_PAUSE` to change the number of seconds. At least one seat
 has to be for a person, and the automated players stop when every person has left the game.
+
+### Strategies
+
+| Strategy | How it plays | Easy | Medium | Hard |
+|---|---|---|---|---|
+| `race` | Takes the fastest way to its corner, whatever the others do | Plays every third move at random | Looks one move ahead | Plans two of its own moves |
+| `rival` | Also looks at how the others will reply, and gets in their way | Plays every fourth move at random | Considers its best 6 moves | Considers 12, and thinks two rounds ahead |
+
+`race` with the level `medium` is the default. Each level beats the one below it, and `rival` is stronger than
+`race` at medium and hard.
+
+Every strategy is a file in [strategies](strategies). To add one, put a file there and restart the server: the
+browser client and the terminal client offer it without other changes.
+[strategies/\_\_init\_\_.py](strategies/__init__.py) shows how to write one. If a strategy fails or makes an illegal move,
+the server logs the error and plays the default instead. If you remove one, games that use it go on with the default.
+
+To see how good a strategy is, let it play against others. This needs no server:
+
+```
+uv run compare.py rival:hard race:hard --games 40
+```
 
 ## Play with curl
 
@@ -145,7 +168,7 @@ Run only one server process per database, because the games in use are also kept
 When you change a table in `storage.py`, add a migration. The server applies it the next time it starts:
 
 ```
-uv run alembic revision --autogenerate --rev-id 0004 -m "What changed"
+uv run alembic revision --autogenerate --rev-id 0005 -m "What changed"
 ```
 
 Alembic compares the code with your database, so start the server once before you change the code, and

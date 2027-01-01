@@ -32,12 +32,12 @@ def test_plays_a_whole_game_against_a_person(client):
     url = new_game(client, size=8, home_deadline=30)  # the deadline makes sure that the game ends
     join(client, url, automated=True)
     token = join(client, url)
-    you = AutomatedPlayer(2)
+    you = AutomatedPlayer()
     while True:
         state = wait_for(client, url, lambda s: s["to_move"] == 2 or s["status"] == "finished")
         if state["status"] == "finished":
             break
-        move = you.choose(state, client.get(f"{url}/legal-moves").json())
+        move = you.choose(state)
         body = {"turn": state["turn"], "from": move["from"], "to": move["to"]}
         assert client.post(f"{url}/moves", json=body, headers=token).status_code == 201
     assert [p["automated"] for p in state["players"]] == [True, False]
