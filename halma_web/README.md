@@ -35,6 +35,26 @@ one. The full rules are in the [terminal client's README](../halma_text/README.m
 You can reload the page or come back to its address later: the browser remembers your seat, and the
 server saves every move. If the server stops, the page waits, and the game goes on when it is back.
 
+### Accounts
+
+You can play as a guest or create an account, which needs only a name and a password. With an account you
+play under your own name, and you can log in on another device and open the address of a game to go on
+there. Games that you started as a guest stay with the browser you started them in.
+
+If you forget your password, someone with access to the server can [set a new
+one](../halma-api/README.md#accounts).
+
+### From another device
+
+To play from a phone or another computer in your network, start the server with `--host 0.0.0.0`:
+
+```
+uv run uvicorn api:app --host 0.0.0.0
+```
+
+Then open port 8000 at the address of this computer, such as http://192.168.1.20:8000. Everyone in the
+network can do that, and nothing is encrypted, passwords included. Only do it in a network you trust.
+
 ## Change it
 
 Start the server as above, then run this here and open the address it prints:
@@ -43,11 +63,11 @@ Start the server as above, then run this here and open the address it prints:
 npm run dev
 ```
 
-The page updates as you edit. The code is TypeScript with React:
+The page updates as you edit. To open it from another device, run `npm run dev -- --host`. The code is TypeScript with React:
 
 | Folder | What is in it |
 |---|---|
-| `src/pages` | The setup page and the game page |
+| `src/pages` | The setup page, the game page and the login page |
 | `src/board` | The board and its animation |
 | `src/game` | Starting a game, and following it through the server's event stream |
 | `src/api` | The API client. `schema.d.ts` is generated: run `npm run types` after changing the API |

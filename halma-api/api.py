@@ -9,7 +9,6 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -19,7 +18,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+import accounts
+from accounts import UserDep, hash_token, same_origin
 from automated_player import AutomatedPlayer
+from errors import ApiError, Problem
 from halma import Halma, IllegalMove, Move, label, parse
 from storage import SavedAction, SavedGame, SavedSeat, Storage
 
@@ -46,7 +48,9 @@ class NewGame(BaseModel):
 
 class NewPlayer(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(min_length=1, max_length=40)
+    name: str = Field(
+        min_length=1, max_length=40, description="An account plays under its own name instead"
+    )
     automated: bool = Field(False, description="The server plays this seat")
 
 
@@ -99,14 +103,14 @@ class GameOut(BaseModel):
 class Joined(BaseModel):
     seat: int
     token: str | None = Field(
-        description="Secret for this seat. Shown once. null for an automated player"
+        description="Secret for this seat. Shown once. null for an automated player, and if you "
+        "are logged in: then the seat belongs to your account"
     )
     game: GameOut
 
 
-class Problem(BaseModel):
-    code: str
-    detail: str
+class SeatOut(BaseModel):
+    seat: int | None = Field(description="null if you are not playing in this game")
 
 
 # Games in use
@@ -116,8 +120,7 @@ class Problem(BaseModel):
 class Room:
     id: str
     halma: Halma
-    names: list[str] = field(default_factory=list)
-    token_hashes: list[str | None] = field(default_factory=list)  # None for an automated player
+    seats: list[SavedSeat] = field(default_factory=list)  # the ones that are taken
     bots: dict[int, AutomatedPlayer] = field(default_factory=dict)
     bot_task: asyncio.Task | None = None
     actions: int = 0  # saved moves and resignations
@@ -128,7 +131,7 @@ class Room:
     def status(self) -> str:
         if self.halma.result:
             return "finished"
-        return "playing" if len(self.names) == len(self.halma.seats) else "waiting"
+        return "playing" if len(self.seats) == len(self.halma.seats) else "waiting"
 
     @property
     def bot_to_move(self) -> bool:
@@ -156,8 +159,7 @@ def restore(saved: SavedGame) -> Room:
     return Room(
         id=saved.id,
         halma=halma,
-        names=[seat.name for seat in saved.seats],
-        token_hashes=[seat.token_hash for seat in saved.seats],
+        seats=list(saved.seats),
         bots={seat.seat: AutomatedPlayer(seat.seat) for seat in saved.seats if seat.automated},
         actions=len(saved.actions),
     )
@@ -187,11 +189,6 @@ def save_action(room: Room, seat: int, start: str | None = None, end: str | None
     room.actions = number
 
 
-class ApiError(Exception):
-    def __init__(self, status: int, code: str, detail: str):
-        self.status, self.code, self.detail = status, code, detail
-
-
 def names(squares) -> list[str]:
     return [label(square) for square in sorted(squares)]
 
@@ -218,7 +215,7 @@ def game_out(room: Room) -> GameOut:
         players=[
             PlayerOut(
                 seat=seat,
-                name=room.names[seat - 1] if seat <= len(room.names) else None,
+                name=room.seats[seat - 1].name if seat <= len(room.seats) else None,
                 automated=seat in room.bots,
                 active=seat in halma.active,
                 home=names(halma.home[seat]),
@@ -273,20 +270,27 @@ async def find_room(game_id: str) -> Room:
     return rooms[game_id]
 
 
-def find_seat(
+async def find_seat(
     room: Annotated[Room, Depends(find_room)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
-) -> int:
-    given = hash_token(credentials.credentials) if credentials else ""
-    for seat, token_hash in enumerate(room.token_hashes, start=1):
-        if token_hash and secrets.compare_digest(token_hash, given):
-            return seat
-    raise ApiError(401, "invalid_token", "Send the token you got when joining this game")
+    user: UserDep,
+) -> int | None:
+    """The seat that the token is for or, without a token, the seat of your account."""
+    given = hash_token(credentials.credentials) if credentials else None
+    for seat in room.seats:
+        if given and seat.token_hash and secrets.compare_digest(seat.token_hash, given):
+            return seat.seat
+        if not given and user and seat.user_id == user.id:
+            return seat.seat
+    return None
 
 
-def hash_token(token: str) -> str:
-    """Only this is stored, so the database does not give access to anyone's seat."""
-    return sha256(token.encode()).hexdigest()
+async def require_seat(seat: Annotated[int | None, Depends(find_seat)]) -> int:
+    if seat is None:
+        raise ApiError(
+            401, "invalid_token", "Send the token you got when joining this game, or log in"
+        )
+    return seat
 
 
 def require_playing(room: Room) -> None:
@@ -297,7 +301,7 @@ def require_playing(room: Room) -> None:
 
 
 RoomDep = Annotated[Room, Depends(find_room)]
-SeatDep = Annotated[int, Depends(find_seat)]
+SeatDep = Annotated[int, Depends(require_seat)]
 
 
 # Endpoints
@@ -346,30 +350,31 @@ async def create_game(body: NewGame) -> GameOut:
 
 
 @router.post("/games/{game_id}/players", status_code=201)
-async def join_game(room: RoomDep, body: NewPlayer) -> Joined:
-    """Take the next open seat. The game starts when the last seat fills."""
+async def join_game(room: RoomDep, body: NewPlayer, user: UserDep) -> Joined:
+    """Take the next open seat. The game starts when the last seat fills.
+
+    If you are logged in, the seat belongs to your account, which can have one seat in a game.
+    """
     if room.status != "waiting":
         raise ApiError(409, "game_full", "Every seat is taken")
-    seat = len(room.names) + 1
+    seat = SavedSeat(game_id=room.id, seat=len(room.seats) + 1, name=body.name, automated=False)
+    token = None
     if body.automated:
         if len(room.bots) == len(room.halma.seats) - 1:
             raise ApiError(409, "person_needed", "At least one seat has to be for a person")
-    token = None if body.automated else secrets.token_urlsafe(24)
-    token_hash = hash_token(token) if token else None
-    app.state.storage.add(
-        SavedSeat(
-            game_id=room.id,
-            seat=seat,
-            name=body.name,
-            automated=body.automated,
-            token_hash=token_hash,
-        )
-    )
-    if body.automated:
-        room.bots[seat] = AutomatedPlayer(seat)
-    room.names.append(body.name)
-    room.token_hashes.append(token_hash)
-    joined = Joined(seat=seat, token=token, game=game_out(room))
+        seat.automated = True
+    elif user:
+        if any(taken.user_id == user.id for taken in room.seats):
+            raise ApiError(409, "already_joined", "You already have a seat in this game")
+        seat.name, seat.user_id = user.name, user.id
+    else:
+        token = secrets.token_urlsafe(24)
+        seat.token_hash = hash_token(token)
+    app.state.storage.add(seat)
+    room.seats.append(seat)
+    if seat.automated:
+        room.bots[seat.seat] = AutomatedPlayer(seat.seat)
+    joined = Joined(seat=seat.seat, token=token, game=game_out(room))
     await announce(room)
     return joined
 
@@ -378,6 +383,12 @@ async def join_game(room: RoomDep, body: NewPlayer) -> Joined:
 async def get_game(room: RoomDep) -> GameOut:
     """The whole position. Enough to draw the board."""
     return game_out(room)
+
+
+@router.get("/games/{game_id}/seat")
+async def get_seat(seat: Annotated[int | None, Depends(find_seat)]) -> SeatOut:
+    """Which seat is yours, by your token or your account."""
+    return SeatOut(seat=seat)
 
 
 @router.get("/games/{game_id}/legal-moves")
@@ -450,6 +461,7 @@ async def stream_events(room: RoomDep):
     )
 
 
-app.include_router(router)
+for part in (accounts.router, router):
+    app.include_router(part, dependencies=[Depends(same_origin)])
 if WEB_PAGES.is_dir():  # built with npm run build in halma_web
     app.frontend("/", directory=WEB_PAGES)

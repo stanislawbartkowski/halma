@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "alembic>=1.16",
+    "argon2-cffi>=23.1",
     "fastapi>=0.138",
     "sqlalchemy>=2.1",
     "uvicorn>=0.30",
@@ -24,7 +25,15 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build]
-only-include = ["api.py", "automated_player.py", "halma.py", "migrations", "storage.py"]
+only-include = [
+    "accounts.py",
+    "api.py",
+    "automated_player.py",
+    "errors.py",
+    "halma.py",
+    "migrations",
+    "storage.py",
+]
 dev-mode-dirs = ["."]
 
 [tool.alembic]

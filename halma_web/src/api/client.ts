@@ -22,11 +22,13 @@ export async function send<T>(
   } catch {
     throw new Error("Cannot reach the Halma server. Check that it is running, then try again.");
   }
-  if (answer.data !== undefined) return answer.data;
+  if (answer.response.ok) return answer.data as T; // there is none after logging out
   const { detail } = (answer.error ?? {}) as { detail?: unknown };
   throw new Error(
     typeof detail === "string" ? detail : `The server had a problem (${answer.response.status}).`,
   );
 }
 
-export const as = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } });
+/** Options for a request in your seat. Without a token, the login cookie tells whose seat it is. */
+export const as = (token: string | null) =>
+  token ? { headers: { Authorization: `Bearer ${token}` } } : {};

@@ -1,12 +1,16 @@
 import time
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 import api
+from accounts import hash_token
+import storage
 from storage import Base, Storage
 
 
@@ -140,7 +144,30 @@ def test_tokens_are_not_in_the_database(client, tmp_path):
 
 
 def test_the_migrations_create_the_tables_that_the_code_uses():
-    storage = Storage()
-    with storage.engine.connect() as connection:
+    database = Storage()
+    with database.engine.connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
-    storage.close()
+    database.close()
+
+
+def test_games_from_before_accounts_are_kept():
+    database = storage.connect(storage.DATABASE_URL)
+    with database.begin() as connection:
+        command.upgrade(storage.migrations(connection), "0001")
+        connection.execute(
+            text("INSERT INTO games VALUES ('old', 8, 2, 0, NULL, 1, '2027-01-01 12:00:00')")
+        )
+        for seat, name, token in ((1, "Ann", "secret"), (2, "Bob", "other")):
+            connection.execute(
+                text("INSERT INTO seats VALUES ('old', :seat, :name, 0, :hash)"),
+                {"seat": seat, "name": name, "hash": hash_token(token)},
+            )
+        connection.execute(
+            text("INSERT INTO actions VALUES ('old', 1, 1, 'a4', 'a5', '2027-01-01 12:01:00')")
+        )
+    database.dispose()
+    with server() as client:
+        state = client.get("/api/games/old").json()
+        assert (state["turn"], state["to_move"]) == (2, 2)
+        token = {"Authorization": "Bearer secret"}
+        assert client.get("/api/games/old/seat", headers=token).json() == {"seat": 1}

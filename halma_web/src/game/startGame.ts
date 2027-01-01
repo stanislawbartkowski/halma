@@ -17,8 +17,15 @@ export async function startGame(settings: Settings): Promise<string> {
   for (const [index, sitter] of seats.entries()) {
     const name = sitter === "empty" ? EMPTY_CORNER : SEAT_NAMES[index]!;
     const body = { name, automated: sitter === "automated" };
-    const joined = await send(http.POST("/api/games/{game_id}/players", { params: { path }, body }));
-    if (sitter === "you") saveSeat(id, { seat: joined.seat, token: joined.token! });
+    const joined = await send(
+      http.POST("/api/games/{game_id}/players", {
+        params: { path },
+        body,
+        // The empty seat must not take the place of your account in this game
+        credentials: sitter === "empty" ? "omit" : "same-origin",
+      }),
+    );
+    if (sitter === "you" && joined.token) saveSeat(id, { seat: joined.seat, token: joined.token });
     if (sitter === "empty") emptySeat = joined.token;
   }
   // Resigning takes the pieces of the empty seat off the board

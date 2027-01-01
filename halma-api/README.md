@@ -33,13 +33,34 @@ All addresses start with `/api`, for example `/api/games`.
 | `POST /games` | | Create a game: `size`, `players`, `teams`, `home_deadline` |
 | `POST /games/{id}/players` | | Take the next open seat; returns that seat's secret token. With `"automated": true`, the server plays the seat |
 | `GET /games/{id}` | | Full position |
+| `GET /games/{id}/seat` | optional | Which seat is yours |
 | `GET /games/{id}/legal-moves?from=c3` | | Moves open to the seat whose turn it is; `from` is optional |
 | `POST /games/{id}/moves` | yes | Play `{"turn": 1, "from": "a4", "to": "a5"}` |
 | `GET /games/{id}/moves` | | Move history |
 | `POST /games/{id}/resign` | yes | Leave the game |
 | `GET /games/{id}/events` | | Server-Sent Events: the position now and after every change |
+| `POST /accounts` | | Create an account from a `name` and a `password`, and log in |
+| `POST /session` | | Log in |
+| `GET /session` | | Who you are logged in as |
+| `DELETE /session` | | Log out |
 
 Send the token as `Authorization: Bearer <token>`.
+
+## Accounts
+
+An account needs a name and a password of at least 8 characters. A login is a cookie, which lasts 90 days.
+If you are logged in when you take a seat, it belongs to your account: you get no token, and your login
+takes its place. An account can have one seat in a game. Guests can do everything else, with their tokens.
+
+To set a new password for someone who forgot theirs, run this in this folder. It also logs them out
+everywhere:
+
+```
+uv run reset_password.py NAME
+```
+
+Accounts are meant for your own computer or a network you trust. There is no limit on attempts to log in,
+and the server does not encrypt the connection.
 
 ## Automated players
 
@@ -77,9 +98,10 @@ Every error is `{"code": "...", "detail": "..."}`. Match on `code`.
 
 | Status | Codes |
 |---|---|
-| 401 | `invalid_token` |
+| 401 | `invalid_token`, `wrong_login` |
+| 403 | `wrong_origin` |
 | 404 | `game_not_found` |
-| 409 | `game_full`, `person_needed`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out` |
+| 409 | `game_full`, `person_needed`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out`, `already_joined`, `name_taken` |
 | 422 | `illegal_move`, `invalid_settings`, `invalid_request` |
 
 ## Rules the source leaves open
@@ -94,9 +116,9 @@ Every error is `{"code": "...", "detail": "..."}`. Match on `code`.
 
 ## Saved games
 
-Every move is saved, so games go on after a restart. They are in `halma.db`, a SQLite database that the
-server creates in this folder. To remove all games, stop the server and delete the files whose names start
-with `halma.db`. To keep games somewhere else, set `HALMA_DATABASE_URL`, for example to
+Every move is saved, so games go on after a restart. Games and accounts are in `halma.db`, a SQLite
+database that the server creates in this folder. To remove them all, stop the server and delete the files whose names start
+with `halma.db`. To keep them somewhere else, set `HALMA_DATABASE_URL`, for example to
 `sqlite:////home/ann/halma.db`.
 
 Run only one server process per database, because the games in use are also kept in memory.
@@ -104,7 +126,7 @@ Run only one server process per database, because the games in use are also kept
 When you change a table in `storage.py`, add a migration. The server applies it the next time it starts:
 
 ```
-uv run alembic revision --autogenerate --rev-id 0002 -m "What changed"
+uv run alembic revision --autogenerate --rev-id 0003 -m "What changed"
 ```
 
 Alembic compares the code with your database, so start the server once before you change the code, and

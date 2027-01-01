@@ -1,16 +1,17 @@
-"""Saves games in a database. It knows nothing about the rules or the web.
+"""Saves games and accounts in a database. It knows nothing about the rules or the web.
 
 A game is saved as its settings, its seats, and every move and resignation in order. Playing those
 again gives the position, so the position itself is not saved.
 """
 
 import os
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, ForeignKey, create_engine, event
+from sqlalchemy import Connection, Engine, ForeignKey, create_engine, delete, event, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, selectinload
 
 HERE = Path(__file__).parent
@@ -21,8 +22,33 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def name_key(name: str) -> str:
+    """The same for names that look alike, such as Ann and ann, which cannot both be taken."""
+    return unicodedata.normalize("NFKC", name.strip()).casefold()
+
+
 class Base(DeclarativeBase):
     """After changing a table, add a migration: see the README."""
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    name_key: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=now)  # UTC
+
+
+class LoginSession(Base):
+    """A browser in which someone is logged in."""
+
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[datetime]  # UTC
 
 
 class SavedGame(Base):
@@ -49,7 +75,8 @@ class SavedSeat(Base):
     seat: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     automated: Mapped[bool]
-    token_hash: Mapped[str | None]  # None for an automated player
+    token_hash: Mapped[str | None]  # only for a guest
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="fk_seats_user_id"))
 
 
 class SavedAction(Base):
@@ -74,15 +101,40 @@ class Storage:
 
     def __init__(self) -> None:
         self.engine = connect(DATABASE_URL)
-        config = Config()
-        config.set_main_option("script_location", str(HERE / "migrations").replace("%", "%%"))
         with self.engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(migrations(connection), "head")
 
     def add(self, record: Base) -> None:
-        with Session(self.engine) as session, session.begin():
+        with Session(self.engine, expire_on_commit=False) as session, session.begin():
             session.add(record)
+
+    def find_user(self, name: str) -> User | None:
+        with Session(self.engine) as session:
+            return session.scalar(select(User).where(User.name_key == name_key(name)))
+
+    def user_of_session(self, token_hash: str) -> User | None:
+        query = select(User).join(LoginSession, LoginSession.user_id == User.id)
+        with Session(self.engine) as session:
+            return session.scalar(
+                query.where(LoginSession.token_hash == token_hash, LoginSession.expires_at > now())
+            )
+
+    def end_session(self, token_hash: str) -> None:
+        """Log out, and clear away the sessions that have expired."""
+        with Session(self.engine) as session, session.begin():
+            session.execute(
+                delete(LoginSession).where(
+                    (LoginSession.token_hash == token_hash) | (LoginSession.expires_at <= now())
+                )
+            )
+
+    def change_password(self, user_id: int, password_hash: str) -> None:
+        """Also logs the account out everywhere."""
+        with Session(self.engine) as session, session.begin():
+            session.execute(
+                update(User).where(User.id == user_id).values(password_hash=password_hash)
+            )
+            session.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
 
     def load(self, game_id: str) -> SavedGame | None:
         everything = selectinload(SavedGame.seats), selectinload(SavedGame.actions)
@@ -91,6 +143,14 @@ class Storage:
 
     def close(self) -> None:
         self.engine.dispose()
+
+
+def migrations(connection: Connection) -> Config:
+    """What Alembic needs to change the tables over this connection."""
+    config = Config()
+    config.set_main_option("script_location", str(HERE / "migrations").replace("%", "%%"))
+    config.attributes["connection"] = connection
+    return config
 
 
 def connect(url: str) -> Engine:

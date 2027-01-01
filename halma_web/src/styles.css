@@ -25,6 +25,7 @@ body, h1, p, ul, fieldset { margin: 0; padding: 0; }
 body { min-height: 100vh; }
 fieldset { border: 0; }
 h1 { line-height: 1.05; text-wrap: balance; }
+a { color: inherit; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 [role="alert"] { padding: 0.6rem 0.9rem; border-radius: 6px; background: #ffe3dc; color: #7a1d0e; }
 
@@ -104,13 +105,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 .setup {
   display: grid;
-  grid-template-columns: minmax(20rem, 27rem) minmax(0, min(38rem, calc(100vh - 5rem)));
+  grid-template-columns: minmax(20rem, 27rem) minmax(0, min(38rem, calc(100vh - 7rem)));
   gap: 2rem clamp(2rem, 7vw, 7rem);
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  padding: 2.5rem clamp(1rem, 4vw, 3rem);
+  flex: 1;
+  padding: 0.5rem clamp(1rem, 4vw, 3rem) 2.5rem;
 }
+.setup-page { display: flex; flex-direction: column; min-height: 100vh; }
+/* As wide as the columns below it */
+.setup-page .top { width: 100%; max-width: calc(27rem + clamp(2rem, 7vw, 7rem) + 38rem + 2 * var(--padding)); }
 .wordmark { display: block; width: 100%; overflow: visible; }
 .wordmark text { fill: var(--pale); font-size: 172px; font-weight: 800; letter-spacing: -0.02em; }
 .leap {
@@ -150,6 +154,30 @@ legend { padding: 0; margin-bottom: 0.45rem; font-weight: 600; }
 .note { margin-top: 0.4rem; color: var(--on-petrol-soft); font-size: 0.95rem; }
 form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 
+/* Account */
+
+.account { display: flex; align-items: center; gap: 1.1rem; min-width: 0; margin-left: auto; }
+.account button { padding: 0.25rem 0.9rem; }
+.account button, .account a { flex: none; }
+.user { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.account-page { display: grid; gap: 1.2rem; max-width: 27rem; margin: 6vh auto 2rem; padding-inline: 1rem; }
+.account-page h1 { font-size: 2.7rem; font-weight: 800; letter-spacing: -0.02em; }
+.account-page .lead { margin: 0; }
+.account-page form { justify-items: stretch; }
+.account-page label { display: grid; gap: 0.35rem; font-weight: 600; }
+.account-page input {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 2px solid var(--pale);
+  border-radius: 8px;
+  background: var(--pale);
+  color: var(--ink);
+  font: inherit;
+}
+.account-page .note { margin-top: -0.8rem; }
+.account-page .primary { justify-self: start; }
+
 /* Game */
 
 .top, .game {
@@ -160,7 +188,7 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
   margin-inline: auto;
   padding-inline: var(--padding);
 }
-.top { padding-top: 0.9rem; }
+.top { display: flex; align-items: center; gap: 1rem; min-height: 3.9rem; padding-top: 0.9rem; }
 .name { color: var(--pale); font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
 .name::after {
   content: "";

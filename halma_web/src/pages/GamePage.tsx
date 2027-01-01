@@ -4,20 +4,37 @@ import { Link, useParams } from "react-router";
 import { as, type Game, http, type LegalMove, send } from "../api/client";
 import { Board } from "../board/Board";
 import { PegIcon } from "../board/Peg";
-import { type SavedSeat, savedSeat } from "../game/savedSeat";
+import { useSession } from "../account";
+import { savedSeat } from "../game/savedSeat";
 import { describe, EMPTY_CORNER, nameOf, piecesInCamp, type Settings } from "../game/seats";
 import { useGame } from "../game/useGame";
+import { TopBar } from "./TopBar";
 
 const NO_MOVES: LegalMove[] = [];
 
+/** Your seat. Only a guest has a token for it. */
+type You = { seat: number; token: string | null };
+
 export function GamePage() {
   const id = useParams().id!;
-  // A new key gives every game its own state
-  return <GameView key={id} id={id} />;
+  const guest = useMemo(() => savedSeat(id), [id]);
+  const { data: session, isPending } = useSession();
+  const account = useQuery({
+    queryKey: ["seat", id, session?.name],
+    queryFn: () =>
+      send(http.GET("/api/games/{game_id}/seat", { params: { path: { game_id: id } } })),
+    enabled: !guest && !!session?.name,
+    retry: false, // the game may not exist, which the page finds out by itself
+  });
+
+  if (!guest && (isPending || account.isLoading)) return <Opening />;
+  const seat = account.data?.seat;
+  const you = guest ?? (session?.name && seat ? { seat, token: null } : null);
+  // A new key starts again with a new game, and when you log in or out
+  return <GameView key={`${id} ${you?.seat}`} id={id} you={you} />;
 }
 
-function GameView({ id }: { id: string }) {
-  const you = useMemo(() => savedSeat(id), [id]);
+function GameView({ id, you }: { id: string; you: You | null }) {
   const yourSeat = you?.seat ?? null;
   const { game, moving, recent, connection } = useGame(id, yourSeat);
   const [selected, setSelected] = useState<string | null>(null);
@@ -42,7 +59,7 @@ function GameView({ id }: { id: string }) {
   });
 
   if (!game) {
-    return connection === "gone" ? <Gone /> : <main className="message">Opening the game…</main>;
+    return connection === "gone" ? <Gone /> : <Opening />;
   }
 
   const { title, detail } = describe(game, yourSeat);
@@ -53,11 +70,7 @@ function GameView({ id }: { id: string }) {
   return (
     <>
       <title>{`${title} · Halma`}</title>
-      <header className="top">
-        <Link to="/" className="name">
-          halma
-        </Link>
-      </header>
+      <TopBar />
       <main className="game">
         <section className="status" aria-live="polite">
           <h1>{title}</h1>
@@ -138,7 +151,7 @@ function LastMove({ game, yourSeat }: { game: Game; yourSeat: number | null }) {
   );
 }
 
-function Actions({ game, you }: { game: Game; you: SavedSeat | null }) {
+function Actions({ game, you }: { game: Game; you: You | null }) {
   const [asking, setAsking] = useState(false);
   const resign = useMutation({
     mutationFn: () =>
@@ -182,10 +195,12 @@ function Actions({ game, you }: { game: Game; you: SavedSeat | null }) {
 }
 
 /** The choices that led to this game, to offer them again for the next one. */
-function settingsOf(game: Game, you: SavedSeat | null): Settings | null {
+function settingsOf(game: Game, you: You | null): Settings | null {
   const opponents = game.players.filter((player) => player.automated).length;
   return you && opponents ? ({ opponents, size: game.size, seat: you.seat } as Settings) : null;
 }
+
+const Opening = () => <main className="message">Opening the game…</main>;
 
 function Gone() {
   return (

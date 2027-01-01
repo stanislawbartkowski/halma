@@ -4,6 +4,48 @@
  */
 
 export interface paths {
+    "/api/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register
+         * @description Create an account and log in to it.
+         */
+        post: operations["register_api_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session
+         * @description Who you are logged in as.
+         */
+        get: operations["get_session_api_session_get"];
+        put?: never;
+        /** Log In */
+        post: operations["log_in_api_session_post"];
+        /** Log Out */
+        delete: operations["log_out_api_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games": {
         parameters: {
             query?: never;
@@ -36,6 +78,8 @@ export interface paths {
         /**
          * Join Game
          * @description Take the next open seat. The game starts when the last seat fills.
+         *
+         *     If you are logged in, the seat belongs to your account, which can have one seat in a game.
          */
         post: operations["join_game_api_games__game_id__players_post"];
         delete?: never;
@@ -56,6 +100,26 @@ export interface paths {
          * @description The whole position. Enough to draw the board.
          */
         get: operations["get_game_api_games__game_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/seat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Seat
+         * @description Which seat is yours, by your token or your account.
+         */
+        get: operations["get_seat_api_games__game_id__seat_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -185,10 +249,17 @@ export interface components {
             seat: number;
             /**
              * Token
-             * @description Secret for this seat. Shown once. null for an automated player
+             * @description Secret for this seat. Shown once. null for an automated player, and if you are logged in: then the seat belongs to your account
              */
             token: string | null;
             game: components["schemas"]["GameOut"];
+        };
+        /** Login */
+        Login: {
+            /** Name */
+            name: string;
+            /** Password */
+            password: string;
         };
         /** MoveOut */
         MoveOut: {
@@ -211,6 +282,13 @@ export interface components {
             turn: number;
             /** Seat */
             seat: number;
+        };
+        /** NewAccount */
+        NewAccount: {
+            /** Name */
+            name: string;
+            /** Password */
+            password: string;
         };
         /** NewGame */
         NewGame: {
@@ -258,7 +336,10 @@ export interface components {
         };
         /** NewPlayer */
         NewPlayer: {
-            /** Name */
+            /**
+             * Name
+             * @description An account plays under its own name instead
+             */
             name: string;
             /**
              * Automated
@@ -331,6 +412,22 @@ export interface components {
              */
             reason: "camp_filled" | "resignation" | "home_deadline" | "no_moves";
         };
+        /** SeatOut */
+        SeatOut: {
+            /**
+             * Seat
+             * @description null if you are not playing in this game
+             */
+            seat: number | null;
+        };
+        /** SessionOut */
+        SessionOut: {
+            /**
+             * Name
+             * @description Your account; null for a guest
+             */
+            name: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -340,6 +437,128 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    register_api_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccount"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_session_api_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    log_in_api_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Login"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    log_out_api_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     create_game_api_games_post: {
         parameters: {
             query?: never;
@@ -426,6 +645,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_seat_api_games__game_id__seat_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeatOut"];
                 };
             };
             /** @description Error with a stable `code` */
