@@ -124,11 +124,11 @@ def test_a_move_that_cannot_be_saved_is_not_made(client, monkeypatch):
     url, tokens = new_game(client, size=8)
     before = snapshot(client, url)
 
-    def disk_full(record):
+    def disk_full(*_):
         raise OperationalError("insert", {}, Exception("database or disk is full"))
 
     with monkeypatch.context() as broken:
-        broken.setattr(api.app.state.storage, "add", disk_full)
+        broken.setattr(api.app.state.storage, "add_action", disk_full)
         with pytest.raises(OperationalError):
             play(client, url, tokens)
     assert snapshot(client, url) == before

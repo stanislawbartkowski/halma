@@ -19,6 +19,9 @@ export function TopBar({ withName = true }: { withName?: boolean }) {
           {session.name ? (
             <>
               <Link to="/history">Your games</Link>
+              <Link to="/scores" className="scores-link">
+                Scores
+              </Link>
               <span className="user">{session.name}</span>
               <button onClick={() => logout.mutate()} disabled={logout.isPending}>
                 Log out

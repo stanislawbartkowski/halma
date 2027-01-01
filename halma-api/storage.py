@@ -1,7 +1,7 @@
 """Saves games and accounts in a database. It knows nothing about the rules or the web.
 
 A game is saved as its settings, its seats, and every move and resignation in order. Playing those
-again gives the position, so the position itself is not saved.
+again gives the position, so the position itself is not saved. Who won is saved too, for the scores.
 """
 
 import os
@@ -71,6 +71,7 @@ class SavedGame(Base):
     home_deadline: Mapped[int | None]
     first: Mapped[int]  # the seat that moves first
     created_at: Mapped[datetime] = mapped_column(default=now)  # UTC
+    finished_at: Mapped[datetime | None]  # UTC
 
     seats: Mapped[list["SavedSeat"]] = relationship(order_by="SavedSeat.seat")
     actions: Mapped[list["SavedAction"]] = relationship(order_by="SavedAction.number")
@@ -87,6 +88,7 @@ class SavedSeat(Base):
     automated: Mapped[bool]
     token_hash: Mapped[str | None]  # only for a guest
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="fk_seats_user_id"))
+    won: Mapped[bool | None]  # null until the game is over
 
 
 class SavedAction(Base):
@@ -117,6 +119,44 @@ class Storage:
     def add(self, record: Base) -> None:
         with Session(self.engine, expire_on_commit=False) as session, session.begin():
             session.add(record)
+
+    def add_action(self, action: SavedAction, winners: list[int] | None) -> None:
+        """Save a move or a resignation and, if it ends the game, the seats that won."""
+        with Session(self.engine) as session, session.begin():
+            session.add(action)
+            if winners is not None:
+                game, seats = SavedGame.id == action.game_id, SavedSeat.game_id == action.game_id
+                session.execute(update(SavedGame).where(game).values(finished_at=now()))
+                session.execute(
+                    update(SavedSeat).where(seats).values(won=SavedSeat.seat.in_(winners))
+                )
+
+    def results(self) -> dict[str, dict[int, bool]]:
+        """The games that count for the scores, in the order in which they ended.
+
+        For each, its accounts and whether they won. Games with a guest or an automated player do not
+        count, nor do games that nobody won.
+        """
+        others = SavedSeat.automated | SavedSeat.token_hash.is_not(None)
+        query = (
+            select(SavedSeat.game_id, SavedSeat.user_id, SavedSeat.won)
+            .join(SavedGame, SavedGame.id == SavedSeat.game_id)
+            .where(
+                SavedSeat.user_id.is_not(None),  # leaves out an empty corner
+                SavedGame.id.in_(select(SavedSeat.game_id).where(SavedSeat.won)),
+                SavedGame.id.not_in(select(SavedSeat.game_id).where(others)),
+            )
+            .order_by(SavedGame.finished_at, SavedGame.id)
+        )
+        results = {}
+        with Session(self.engine) as session:
+            for game_id, user_id, won in session.execute(query):
+                results.setdefault(game_id, {})[user_id] = won
+        return results
+
+    def user_names(self) -> dict[int, str]:
+        with Session(self.engine) as session:
+            return {id: name for id, name in session.execute(select(User.id, User.name))}
 
     def find_user(self, name: str) -> User | None:
         with Session(self.engine) as session:

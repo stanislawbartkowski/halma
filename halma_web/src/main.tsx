@@ -9,6 +9,7 @@ import { AccountPage } from "./pages/AccountPage";
 import { GamePage } from "./pages/GamePage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { ReplayPage } from "./pages/ReplayPage";
+import { ScoresPage } from "./pages/ScoresPage";
 import { SetupPage } from "./pages/SetupPage";
 
 const router = createBrowserRouter([
@@ -16,6 +17,7 @@ const router = createBrowserRouter([
   { path: "/games/:id", Component: GamePage },
   { path: "/games/:id/replay", Component: ReplayPage },
   { path: "/history", Component: HistoryPage },
+  { path: "/scores", Component: ScoresPage },
   { path: "/login", element: <AccountPage key="login" isNew={false} /> },
   { path: "/register", element: <AccountPage key="register" isNew /> },
   {

@@ -62,6 +62,12 @@ browser you started them in.
 If you forget your password, someone with access to the server can [set a new
 one](../halma-api/README.md#accounts).
 
+### Scores
+
+A game counts for the scores when it is over and everyone in it plays with an account, without automated
+players. Resigning counts as losing. **Scores** lists the players by their rating, which works as in chess:
+everyone starts at 1000, and beating a stronger player brings more points than beating a weaker one.
+
 ### From another device
 
 To play from a phone or another computer in your network, start the server with `--host 0.0.0.0`:
@@ -85,7 +91,7 @@ The page updates as you edit. To open it from another device, run `npm run dev -
 
 | Folder | What is in it |
 |---|---|
-| `src/pages` | The pages: setup, game and its waiting room, replay, your games and login |
+| `src/pages` | The pages: setup, game and its waiting room, replay, your games, scores and login |
 | `src/board` | The board and its animation, and the small boards in the list of games |
 | `src/game` | Starting a game, your seat in it, following it through the server's event stream, and replaying it |
 | `src/api` | The API client. `schema.d.ts` is generated: run `npm run types` after changing the API |

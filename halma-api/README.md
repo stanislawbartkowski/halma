@@ -42,6 +42,8 @@ All addresses start with `/api`, for example `/api/games`.
 | `GET /games/{id}/replay` | | Every move and resignation, with what it changed on the board |
 | `POST /games/{id}/resign` | yes | Leave the game |
 | `GET /games/{id}/events` | | Server-Sent Events: the position now and after every change |
+| `GET /games/{id}/ratings` | | How the game changed the ratings of its players; empty if it does not count |
+| `GET /scores` | | The rating, wins and losses of every account that finished a game that counts |
 | `POST /accounts` | | Create an account from a `name` and a `password`, and log in |
 | `POST /session` | | Log in |
 | `GET /session` | | Who you are logged in as |
@@ -71,6 +73,13 @@ and the server does not encrypt the connection.
 A game waits until every seat is taken. Anyone who has its address can take an open seat, or watch, so the
 address is the invitation. For three players, create a game for 4 with an `empty_seat`: nobody can take it, and its
 pieces are not on the board.
+
+## Scores
+
+A game counts when it is over, someone won, and every player has an account: no guests and no automated
+players. Ratings are [Elo ratings](https://en.wikipedia.org/wiki/Elo_rating_system) that start at 1000. With equal
+ratings, the winner takes 16 points from each loser. At most, it is 32 from a much stronger one. Only who won is
+saved, and the ratings are worked out from that, so you can change the numbers in `scores.py` at any time.
 
 ## Automated players
 
@@ -136,7 +145,7 @@ Run only one server process per database, because the games in use are also kept
 When you change a table in `storage.py`, add a migration. The server applies it the next time it starts:
 
 ```
-uv run alembic revision --autogenerate --rev-id 0003 -m "What changed"
+uv run alembic revision --autogenerate --rev-id 0004 -m "What changed"
 ```
 
 Alembic compares the code with your database, so start the server once before you change the code, and

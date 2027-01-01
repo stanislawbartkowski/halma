@@ -26,6 +26,7 @@ from accounts import UserDep, hash_token, same_origin
 from automated_player import AutomatedPlayer
 from errors import ApiError, Problem
 from halma import Halma, IllegalMove, Move, label, parse
+from scores import Score, score
 from storage import SavedAction, SavedGame, SavedSeat, Storage
 
 KEEPALIVE_SECONDS = 15
@@ -144,6 +145,20 @@ class ReplayOut(BaseModel):
     steps: list[StepOut] = Field(description="From the start, where every piece is at home")
 
 
+class ScoreOut(BaseModel):
+    place: int
+    name: str
+    rating: int
+    won: int
+    lost: int
+
+
+class RatingOut(BaseModel):
+    seat: int
+    before: int
+    after: int
+
+
 # Games in use
 
 
@@ -207,28 +222,31 @@ def restore(saved: SavedGame) -> Room:
     )
 
 
-# Changes are saved before they are made, so that a failure to save leaves the game as it was
+# Changes are made to a copy and saved before it is used, so that a failure leaves the game as it was
 
 
 def play(room: Room, start: str, end: str) -> None:
     """Make a move for the seat whose turn it is."""
-    squares = parse(start), parse(end)
-    room.halma.find_path(*squares)  # refuses an illegal move
-    save_action(room, room.halma.to_move, start, end)
-    room.halma.move(*squares)
+    after = room.halma.copy()
+    after.move(parse(start), parse(end))  # refuses an illegal move
+    save_action(room, after, room.halma.to_move, start, end)
 
 
 def leave(room: Room, seat: int) -> None:
-    save_action(room, seat)
-    room.halma.resign(seat)
+    after = room.halma.copy()
+    after.resign(seat)
+    save_action(room, after, seat)
 
 
-def save_action(room: Room, seat: int, start: str | None = None, end: str | None = None) -> None:
-    number = room.actions + 1
-    app.state.storage.add(
-        SavedAction(game_id=room.id, number=number, seat=seat, start=start, end=end)
+def save_action(
+    room: Room, after: Halma, seat: int, start: str | None = None, end: str | None = None
+) -> None:
+    action = SavedAction(
+        game_id=room.id, number=room.actions + 1, seat=seat, start=start, end=end
     )
-    room.actions = number
+    app.state.storage.add_action(action, after.result.winners if after.result else None)
+    room.halma = after
+    room.actions += 1
 
 
 def names(squares) -> list[str]:
@@ -502,6 +520,45 @@ async def get_replay(room: RoomDep) -> ReplayOut:
         path = None if action.start is None else path_out(halma.history[-1].path)["path"]
         steps.append(StepOut(seat=action.seat, path=path, cleared=sorted(cleared)))
     return ReplayOut(game=game_out(room), steps=steps)
+
+
+@router.get("/games/{game_id}/ratings")
+async def get_ratings(room: RoomDep) -> list[RatingOut]:
+    """How this game changed the ratings of its players. Empty if it does not count, or not yet."""
+    results = app.state.storage.results()
+    if room.id not in results:
+        return []
+    earlier = list(results)[: list(results).index(room.id)]
+    before = score(results[game_id] for game_id in earlier)
+    after = score(results[game_id] for game_id in [*earlier, room.id])
+    return [
+        RatingOut(
+            seat=number,
+            before=round(before.get(seat.user_id, Score()).rating),
+            after=round(after[seat.user_id].rating),
+        )
+        for number, seat in sorted(room.seats.items())
+        if seat.user_id
+    ]
+
+
+@router.get("/scores")
+async def get_scores() -> list[ScoreOut]:
+    """Everyone who finished a game in which all players have an account, the best first."""
+    names = app.state.storage.user_names()
+    scores = score(app.state.storage.results().values())
+    ratings = [round(each.rating) for each in scores.values()]
+    listed = [
+        ScoreOut(
+            place=1 + sum(rating > round(each.rating) for rating in ratings),
+            name=names[user_id],
+            rating=round(each.rating),
+            won=each.won,
+            lost=each.lost,
+        )
+        for user_id, each in scores.items()
+    ]
+    return sorted(listed, key=lambda each: (each.place, each.name))
 
 
 @router.post("/games/{game_id}/moves", status_code=201)

@@ -200,6 +200,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ratings
+         * @description How this game changed the ratings of its players. Empty if it does not count, or not yet.
+         */
+        get: operations["get_ratings_api_games__game_id__ratings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scores
+         * @description Everyone who finished a game in which all players have an account, the best first.
+         */
+        get: operations["get_scores_api_scores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/resign": {
         parameters: {
             query?: never;
@@ -437,6 +477,15 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /** RatingOut */
+        RatingOut: {
+            /** Seat */
+            seat: number;
+            /** Before */
+            before: number;
+            /** After */
+            after: number;
+        };
         /** ReplayOut */
         ReplayOut: {
             /** @description The position after the last step */
@@ -459,6 +508,19 @@ export interface components {
              * @enum {string}
              */
             reason: "camp_filled" | "resignation" | "home_deadline" | "no_moves";
+        };
+        /** ScoreOut */
+        ScoreOut: {
+            /** Place */
+            place: number;
+            /** Name */
+            name: string;
+            /** Rating */
+            rating: number;
+            /** Won */
+            won: number;
+            /** Lost */
+            lost: number;
         };
         /** SeatOut */
         SeatOut: {
@@ -956,6 +1018,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplayOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ratings_api_games__game_id__ratings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingOut"][];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_scores_api_scores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreOut"][];
                 };
             };
             /** @description Error with a stable `code` */

@@ -180,7 +180,7 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 
 /* Game */
 
-.top, .game, .history {
+.top, .game, .history, .scores {
   --board: min(50rem, 100vh - 6rem);
   --padding: clamp(1rem, 4vw, 3rem);
   --gap: clamp(1.5rem, 4vw, 3.5rem);
@@ -259,8 +259,8 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 
 /* Your games */
 
-.history { display: grid; gap: 1.4rem; justify-items: start; padding-block: 1.5rem 3rem; }
-.history h1 { font-size: 2.7rem; font-weight: 800; letter-spacing: -0.02em; }
+.history, .scores { display: grid; gap: 1.4rem; justify-items: start; padding-block: 1.5rem 3rem; }
+.history h1, .scores h1 { font-size: 2.7rem; font-weight: 800; letter-spacing: -0.02em; }
 .games {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
@@ -275,6 +275,19 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 .card span, .card time { overflow: hidden; text-overflow: ellipsis; color: var(--on-petrol-soft); font-size: 0.95rem; }
 .mini-board { display: block; width: 100%; margin-bottom: 0.7rem; border-radius: 6px; }
 
+/* Scores */
+
+.scores table { width: 100%; max-width: 38rem; border-spacing: 0 0.5rem; font-variant-numeric: tabular-nums; }
+.scores th, .scores td { padding: 0.55rem 0.7rem; text-align: right; }
+.scores thead th { padding-block: 0; color: var(--on-petrol-soft); font-size: 0.95rem; font-weight: 500; }
+.scores th:nth-child(2) { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.scores tbody tr { background: var(--pale-2); color: var(--ink); }
+.scores tbody tr[aria-current] { background: #fff; }
+.scores td:first-child { border-radius: 10px 0 0 10px; color: var(--ink-soft); }
+.scores td:last-child { border-radius: 0 10px 10px 0; }
+.scores .note { max-width: 38rem; }
+.only-read-out { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+
 .message { display: grid; gap: 1rem; place-content: center; justify-items: center; min-height: 100vh; padding: 1rem; text-align: center; }
 .message h1 { font-size: 2.7rem; font-weight: 800; }
 
@@ -282,7 +295,7 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
   .setup { grid-template-columns: minmax(0, 32rem); padding-block: 1.2rem 2rem; }
   .wordmark { max-width: 20rem; }
   .lead { margin-block: 0.8rem 1.2rem; }
-  .top, .game, .history { --padding: 0.6rem; max-width: 38rem; }
+  .top, .game, .history, .scores { --padding: 0.6rem; max-width: 38rem; }
   .game {
     grid-template: "status" auto "board" auto "side" auto / minmax(0, 1fr);
     gap: 0.9rem;
@@ -296,8 +309,8 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 }
 
 @media (max-width: 480px) {
-  /* No room for your name next to the links */
-  .user { display: none; }
+  /* No room for these next to the other links. The page with your games also links to the scores */
+  .user, .account .scores-link { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

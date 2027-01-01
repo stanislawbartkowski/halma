@@ -4,6 +4,7 @@ Squares are (column, row) tuples counted from the bottom-left corner, written
 "a1" to "p16" at the edges of the module. Seats are numbered clockwise from 1.
 """
 
+import copy
 import random
 from collections import deque
 from dataclasses import dataclass
@@ -76,6 +77,14 @@ class Halma:
         self.turn = 1
         self.history: list[Move] = []
         self.result: Result | None = None
+
+    def copy(self) -> "Halma":
+        """A second game in the same position, which can go on without changing this one."""
+        other = copy.copy(self)
+        other.pieces = {seat: set(squares) for seat, squares in self.pieces.items()}
+        other.active = set(self.active)
+        other.history = list(self.history)
+        return other
 
     def opposite(self, seat: int) -> int:
         half = len(self.seats) // 2

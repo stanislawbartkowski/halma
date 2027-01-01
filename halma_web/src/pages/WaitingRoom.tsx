@@ -50,6 +50,8 @@ export function WaitingRoom({ game, you }: { game: Game; you: You | null }) {
             log in
           </Link>{" "}
           first.
+          {!game.players.some((player) => player.automated) &&
+            " If everyone does, the game counts for the scores."}
         </p>
       )}
       {error && <p role="alert">{error.message}</p>}

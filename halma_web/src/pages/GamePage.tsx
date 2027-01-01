@@ -8,6 +8,7 @@ import { useGame } from "../game/useGame";
 import { useYou, type You } from "../game/useYou";
 import { Gone, Opening } from "./messages";
 import { Players } from "./Players";
+import { RatingChange } from "./ScoresPage";
 import { TopBar } from "./TopBar";
 import { WaitingRoom } from "./WaitingRoom";
 
@@ -84,6 +85,9 @@ function GameView({ id, you }: { id: string; you: You | null }) {
           {game.status === "waiting" && <WaitingRoom game={game} you={you} />}
           <Players players={game.players} yourSeat={yourSeat} current={game.to_move} />
           <LastMove game={game} yourSeat={yourSeat} />
+          {game.status === "finished" && you && !you.token && (
+            <RatingChange game={game} yourSeat={you.seat} />
+          )}
           {error && <p role="alert">{error.message}</p>}
           {connection !== "open" && game.status !== "finished" && (
             <p role="alert">

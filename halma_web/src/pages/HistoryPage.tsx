@@ -5,6 +5,7 @@ import { http, send } from "../api/client";
 import type { components } from "../api/schema";
 import { MiniBoard } from "../board/MiniBoard";
 import { describe, EMPTY_CORNER } from "../game/seats";
+import { YourScore } from "./ScoresPage";
 import { TopBar } from "./TopBar";
 
 type YourGame = components["schemas"]["YourGame"];
@@ -24,6 +25,7 @@ export function HistoryPage() {
       <TopBar />
       <main className="history">
         <h1>Your games</h1>
+        {session?.name && <YourScore name={session.name} />}
         {session?.name && <Games key={session.name} name={session.name} />}
         {session && !session.name && (
           <p>
