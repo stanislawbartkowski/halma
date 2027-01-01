@@ -31,7 +31,7 @@ a { color: inherit; }
 
 /* Buttons */
 
-button, a.primary {
+button, a.primary, a.button {
   display: inline-block;
   padding: 0.55rem 1.3rem;
   border: 2px solid var(--petrol-line);
@@ -44,10 +44,10 @@ button, a.primary {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-button:hover { border-color: var(--pale); }
+button:hover:enabled, a.button:hover { border-color: var(--pale); }
 button:disabled { opacity: 0.6; cursor: default; }
 .primary { border-color: var(--pale); background: var(--pale); color: var(--ink); }
-.primary:hover { border-color: #fff; background: #fff; }
+a.primary:hover, .primary:hover:enabled { border-color: #fff; background: #fff; }
 
 /* Board */
 
@@ -180,7 +180,7 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 
 /* Game */
 
-.top, .game {
+.top, .game, .history {
   --board: min(50rem, 100vh - 6rem);
   --padding: clamp(1rem, 4vw, 3rem);
   --gap: clamp(1.5rem, 4vw, 3.5rem);
@@ -189,7 +189,7 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
   padding-inline: var(--padding);
 }
 .top { display: flex; align-items: center; gap: 1rem; min-height: 3.9rem; padding-top: 0.9rem; }
-.name { color: var(--pale); font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
+.name { flex: none; white-space: nowrap; color: var(--pale); font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
 .name::after {
   content: "";
   display: inline-block;
@@ -236,6 +236,36 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .actions p { flex-basis: 100%; }
 
+/* Replay */
+
+.controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6rem 0.4rem; }
+.controls input { grid-column: 1 / -1; width: 100%; accent-color: var(--pale); cursor: pointer; }
+.controls button { display: grid; place-items: center; padding: 0.5rem 0; }
+.controls .primary path { fill: currentColor; }
+.controls svg { width: 1.4rem; height: 1.4rem; }
+/* Room for two lines, so that the buttons stay in place from move to move */
+.replay .status h1 { font-size: 2.2rem; }
+.replay .status p { min-height: 2.8em; }
+.controls path { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+
+/* Your games */
+
+.history { display: grid; gap: 1.4rem; justify-items: start; padding-block: 1.5rem 3rem; }
+.history h1 { font-size: 2.7rem; font-weight: 800; letter-spacing: -0.02em; }
+.games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 1.3rem;
+  width: 100%;
+  list-style: none;
+}
+.card { display: grid; align-content: start; height: 100%; padding: 0.7rem 0.7rem 0.9rem; border-radius: 12px; background: var(--petrol-light); text-decoration: none; transition: background 0.15s; }
+.card:hover { background: #235b6c; }
+.card[data-your-turn] { box-shadow: 0 0 0 4px var(--seat); }
+.card strong { font-size: 1.3rem; line-height: 1.2; }
+.card span, .card time { overflow: hidden; text-overflow: ellipsis; color: var(--on-petrol-soft); font-size: 0.95rem; }
+.mini-board { display: block; width: 100%; margin-bottom: 0.7rem; border-radius: 6px; }
+
 .message { display: grid; gap: 1rem; place-content: center; justify-items: center; min-height: 100vh; padding: 1rem; text-align: center; }
 .message h1 { font-size: 2.7rem; font-weight: 800; }
 
@@ -243,13 +273,20 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
   .setup { grid-template-columns: minmax(0, 32rem); padding-block: 1.2rem 2rem; }
   .wordmark { max-width: 20rem; }
   .lead { margin-block: 0.8rem 1.2rem; }
-  .top, .game { --padding: 0.6rem; max-width: 38rem; }
+  .top, .game, .history { --padding: 0.6rem; max-width: 38rem; }
   .game {
     grid-template: "status" auto "board" auto "side" auto / minmax(0, 1fr);
     gap: 0.9rem;
   }
   .status h1 { font-size: 2rem; }
   .board-frame { padding: 0; border-radius: 8px; }
+  .games { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .account { gap: 0.8rem; }
+}
+
+@media (max-width: 480px) {
+  /* No room for your name next to the links */
+  .user { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

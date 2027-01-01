@@ -32,11 +32,13 @@ All addresses start with `/api`, for example `/api/games`.
 |---|---|---|
 | `POST /games` | | Create a game: `size`, `players`, `teams`, `home_deadline` |
 | `POST /games/{id}/players` | | Take the next open seat; returns that seat's secret token. With `"automated": true`, the server plays the seat |
+| `GET /games?offset=0` | login | The games of your account, the last played first, 20 at a time |
 | `GET /games/{id}` | | Full position |
 | `GET /games/{id}/seat` | optional | Which seat is yours |
 | `GET /games/{id}/legal-moves?from=c3` | | Moves open to the seat whose turn it is; `from` is optional |
 | `POST /games/{id}/moves` | yes | Play `{"turn": 1, "from": "a4", "to": "a5"}` |
 | `GET /games/{id}/moves` | | Move history |
+| `GET /games/{id}/replay` | | Every move and resignation, with what it changed on the board |
 | `POST /games/{id}/resign` | yes | Leave the game |
 | `GET /games/{id}/events` | | Server-Sent Events: the position now and after every change |
 | `POST /accounts` | | Create an account from a `name` and a `password`, and log in |
@@ -44,7 +46,8 @@ All addresses start with `/api`, for example `/api/games`.
 | `GET /session` | | Who you are logged in as |
 | `DELETE /session` | | Log out |
 
-Send the token as `Authorization: Bearer <token>`.
+Send the token as `Authorization: Bearer <token>`. Where the table says "login", you have to be logged in to an
+account.
 
 ## Accounts
 
@@ -98,7 +101,7 @@ Every error is `{"code": "...", "detail": "..."}`. Match on `code`.
 
 | Status | Codes |
 |---|---|
-| 401 | `invalid_token`, `wrong_login` |
+| 401 | `invalid_token`, `wrong_login`, `login_needed` |
 | 403 | `wrong_origin` |
 | 404 | `game_not_found` |
 | 409 | `game_full`, `person_needed`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out`, `already_joined`, `name_taken` |

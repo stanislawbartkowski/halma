@@ -53,7 +53,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Your Games
+         * @description The games of your account, last played first.
+         */
+        get: operations["get_your_games_api_games_get"];
         put?: never;
         /**
          * Create Game
@@ -166,6 +170,26 @@ export interface paths {
          * @description Move one piece. The server finds the route, including chains of jumps.
          */
         post: operations["play_move_api_games__game_id__moves_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Replay
+         * @description Every move and resignation so far, with what it changed on the board.
+         */
+        get: operations["get_replay_api_games__game_id__replay_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -399,6 +423,16 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /** ReplayOut */
+        ReplayOut: {
+            /** @description The position after the last step */
+            game: components["schemas"]["GameOut"];
+            /**
+             * Steps
+             * @description From the start, where every piece is at home
+             */
+            steps: components["schemas"]["StepOut"][];
+        };
         /** ResultOut */
         ResultOut: {
             /**
@@ -427,6 +461,46 @@ export interface components {
              * @description Your account; null for a guest
              */
             name: string | null;
+        };
+        /** StepOut */
+        StepOut: {
+            /** Seat */
+            seat: number;
+            /**
+             * Path
+             * @description null for a resignation
+             */
+            path: string[] | null;
+            /**
+             * Cleared
+             * @description Seats whose pieces left the board in this step
+             */
+            cleared: number[];
+        };
+        /** YourGame */
+        YourGame: {
+            /**
+             * Seat
+             * @description Your seat
+             */
+            seat: number;
+            /**
+             * Played At
+             * Format: date-time
+             * @description When the last move was made
+             */
+            played_at: string;
+            game: components["schemas"]["GameOut"];
+        };
+        /** YourGames */
+        YourGames: {
+            /** Games */
+            games: components["schemas"]["YourGame"][];
+            /**
+             * More
+             * @description true if there are games after these
+             */
+            more: boolean;
         };
     };
     responses: never;
@@ -547,6 +621,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_your_games_api_games_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YourGames"];
+                };
             };
             /** @description Error with a stable `code` */
             "4XX": {
@@ -775,6 +880,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_replay_api_games__game_id__replay_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayOut"];
                 };
             };
             /** @description Error with a stable `code` */

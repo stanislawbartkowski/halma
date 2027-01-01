@@ -11,7 +11,17 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, Engine, ForeignKey, create_engine, delete, event, select, update
+from sqlalchemy import (
+    Connection,
+    Engine,
+    ForeignKey,
+    create_engine,
+    delete,
+    event,
+    func,
+    select,
+    update,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, selectinload
 
 HERE = Path(__file__).parent
@@ -140,6 +150,21 @@ class Storage:
         everything = selectinload(SavedGame.seats), selectinload(SavedGame.actions)
         with Session(self.engine) as session:
             return session.get(SavedGame, game_id, options=everything)
+
+    def games_of(self, user_id: int, offset: int, limit: int) -> list[tuple[str, int, datetime]]:
+        """The games of an account, last played first: the id, the seat and when it was played."""
+        played_at = func.coalesce(func.max(SavedAction.at), SavedGame.created_at)
+        query = (
+            select(SavedGame.id, SavedSeat.seat, played_at)
+            .join(SavedSeat, SavedSeat.game_id == SavedGame.id)
+            .outerjoin(SavedAction, SavedAction.game_id == SavedGame.id)
+            .where(SavedSeat.user_id == user_id)
+            .group_by(SavedGame.id, SavedSeat.seat)
+            .order_by(played_at.desc(), SavedGame.id)
+        )
+        with Session(self.engine) as session:
+            rows = session.execute(query.offset(offset).limit(limit)).all()
+        return [(game_id, seat, at.replace(tzinfo=timezone.utc)) for game_id, seat, at in rows]
 
     def close(self) -> None:
         self.engine.dispose()

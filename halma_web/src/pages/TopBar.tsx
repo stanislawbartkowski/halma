@@ -18,6 +18,7 @@ export function TopBar({ withName = true }: { withName?: boolean }) {
         <nav className="account" aria-label="Account">
           {session.name ? (
             <>
+              <Link to="/history">Your games</Link>
               <span className="user">{session.name}</span>
               <button onClick={() => logout.mutate()} disabled={logout.isPending}>
                 Log out

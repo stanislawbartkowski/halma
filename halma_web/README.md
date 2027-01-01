@@ -35,11 +35,17 @@ one. The full rules are in the [terminal client's README](../halma_text/README.m
 You can reload the page or come back to its address later: the browser remembers your seat, and the
 server saves every move. If the server stops, the page waits, and the game goes on when it is back.
 
+### Replay
+
+When a game is over, or you have left it, **Replay** shows it again move by move. Let it play, drag the
+slider, or step with the left and right arrow keys.
+
 ### Accounts
 
 You can play as a guest or create an account, which needs only a name and a password. With an account you
-play under your own name, and you can log in on another device and open the address of a game to go on
-there. Games that you started as a guest stay with the browser you started them in.
+play under your own name, and **Your games** lists all your games, the last played first. Log in on another
+device to go on with them there. Games that you started as a guest are not in the list, and stay with the
+browser you started them in.
 
 If you forget your password, someone with access to the server can [set a new
 one](../halma-api/README.md#accounts).
@@ -67,9 +73,9 @@ The page updates as you edit. To open it from another device, run `npm run dev -
 
 | Folder | What is in it |
 |---|---|
-| `src/pages` | The setup page, the game page and the login page |
-| `src/board` | The board and its animation |
-| `src/game` | Starting a game, and following it through the server's event stream |
+| `src/pages` | The pages: setup, game, replay, your games and login |
+| `src/board` | The board and its animation, and the small boards in the list of games |
+| `src/game` | Starting a game, following it through the server's event stream, and replaying it |
 | `src/api` | The API client. `schema.d.ts` is generated: run `npm run types` after changing the API |
 
 TypeScript stays at version 5 for now, because the tool that generates the types needs it.

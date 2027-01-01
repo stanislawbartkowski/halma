@@ -2,11 +2,10 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import type { Game } from "../src/api/client";
 import { startingPosition } from "../src/board/start";
 import type { Settings } from "../src/game/seats";
+import { headline, playTurn } from "./helpers";
 import winningGame from "./winning-game.json" with { type: "json" };
 
-const headline = (page: Page) => page.getByRole("heading", { level: 1 });
 const yourPiece = (page: Page) => page.getByRole("button", { name: /^Your piece on/ });
-const target = (page: Page) => page.getByRole("button", { name: /^Move to/ });
 
 /** A game between two people, in which seat 1 moves first. */
 async function gameForTwo(request: APIRequestContext) {
@@ -47,6 +46,13 @@ test("a whole game, up to the win", async ({ page, request }) => {
   }
   await expect(headline(page)).toHaveText("You win");
   await expect(page.getByText("10 of 10 in camp")).toBeVisible();
+
+  await page.getByRole("link", { name: "Replay" }).click();
+  await expect(headline(page)).toHaveText("The start");
+  await page.getByRole("button", { name: "End" }).click();
+  await expect(headline(page)).toHaveText(`Move ${winningGame.length} of ${winningGame.length}`);
+  await expect(page.getByText(/You win/)).toBeVisible();
+  await expect(page.getByText("10 of 10 in camp")).toBeVisible();
 });
 
 test("against an automated player: move, reload, resign and start again", async ({ page }) => {
@@ -55,10 +61,8 @@ test("against an automated player: move, reload, resign and start again", async 
   await page.getByRole("radio", { name: "Top right" }).check();
   await page.getByRole("button", { name: "Start game" }).click();
 
-  await yourPiece(page).first().click();
-  await target(page).first().click();
+  await playTurn(page);
   await expect(page.getByText(/^Last move: Red/)).toBeVisible();
-  await expect(headline(page)).toHaveText("Your move");
 
   await page.reload();
   await expect(yourPiece(page).first()).toBeVisible();
@@ -85,8 +89,7 @@ test("three players, from the top left corner", async ({ page }) => {
   const names = page.getByRole("listitem");
   await expect(names).toHaveText([/Empty corner/, /You/, /Yellow/, /Black/]);
   for (let turn = 0; turn < 2; turn++) {
-    await yourPiece(page).first().click();
-    await target(page).first().click();
+    await playTurn(page);
     await expect(page.getByText(/^Last move: Black/)).toBeVisible();
   }
 });

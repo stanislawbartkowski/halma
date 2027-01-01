@@ -1,35 +1,21 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { as, type Game, http, type LegalMove, send } from "../api/client";
 import { Board } from "../board/Board";
-import { PegIcon } from "../board/Peg";
-import { useSession } from "../account";
-import { savedSeat } from "../game/savedSeat";
-import { describe, EMPTY_CORNER, nameOf, piecesInCamp, type Settings } from "../game/seats";
+import { describe, nameOf, type Settings } from "../game/seats";
 import { useGame } from "../game/useGame";
+import { useYou, type You } from "../game/useYou";
+import { Gone, Opening } from "./messages";
+import { Players } from "./Players";
 import { TopBar } from "./TopBar";
 
 const NO_MOVES: LegalMove[] = [];
 
-/** Your seat. Only a guest has a token for it. */
-type You = { seat: number; token: string | null };
-
 export function GamePage() {
   const id = useParams().id!;
-  const guest = useMemo(() => savedSeat(id), [id]);
-  const { data: session, isPending } = useSession();
-  const account = useQuery({
-    queryKey: ["seat", id, session?.name],
-    queryFn: () =>
-      send(http.GET("/api/games/{game_id}/seat", { params: { path: { game_id: id } } })),
-    enabled: !guest && !!session?.name,
-    retry: false, // the game may not exist, which the page finds out by itself
-  });
-
-  if (!guest && (isPending || account.isLoading)) return <Opening />;
-  const seat = account.data?.seat;
-  const you = guest ?? (session?.name && seat ? { seat, token: null } : null);
+  const { you, isPending } = useYou(id);
+  if (isPending) return <Opening />;
   // A new key starts again with a new game, and when you log in or out
   return <GameView key={`${id} ${you?.seat}`} id={id} you={you} />;
 }
@@ -94,7 +80,7 @@ function GameView({ id, you }: { id: string; you: You | null }) {
           />
         </div>
         <section className="side">
-          <Players game={game} yourSeat={yourSeat} />
+          <Players players={game.players} yourSeat={yourSeat} current={game.to_move} />
           <LastMove game={game} yourSeat={yourSeat} />
           {error && <p role="alert">{error.message}</p>}
           {connection !== "open" && game.status !== "finished" && (
@@ -108,35 +94,6 @@ function GameView({ id, you }: { id: string; you: You | null }) {
         </section>
       </main>
     </>
-  );
-}
-
-function Players({ game, yourSeat }: { game: Game; yourSeat: number | null }) {
-  return (
-    <ul className="players">
-      {game.players.map((player) => {
-        const total = player.target.length;
-        const arrived = piecesInCamp(player);
-        const empty = player.name === EMPTY_CORNER;
-        return (
-          <li
-            key={player.seat}
-            data-seat={player.seat}
-            data-out={!player.active || undefined}
-            aria-current={game.to_move === player.seat || undefined}
-          >
-            {!empty && <PegIcon seat={player.seat} />}
-            <span className="who">{nameOf(player, yourSeat)}</span>
-            {!empty && (
-              <span className="arrived">
-                {player.active ? `${arrived} of ${total} in camp` : "resigned"}
-              </span>
-            )}
-            {player.active && <progress value={arrived} max={total} aria-hidden="true" />}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -170,6 +127,11 @@ function Actions({ game, you }: { game: Game; you: You | null }) {
         <Link to="/" state={settingsOf(game, you)} className="primary">
           New game
         </Link>
+        {game.turn > 1 && (
+          <Link to={`/games/${game.id}/replay`} className="button">
+            Replay
+          </Link>
+        )}
       </div>
     );
   }
@@ -198,19 +160,4 @@ function Actions({ game, you }: { game: Game; you: You | null }) {
 function settingsOf(game: Game, you: You | null): Settings | null {
   const opponents = game.players.filter((player) => player.automated).length;
   return you && opponents ? ({ opponents, size: game.size, seat: you.seat } as Settings) : null;
-}
-
-const Opening = () => <main className="message">Opening the game…</main>;
-
-function Gone() {
-  return (
-    <main className="message">
-      <title>Game not found · Halma</title>
-      <h1>Game not found</h1>
-      <p>The server has no game at this address.</p>
-      <Link to="/" className="primary">
-        New game
-      </Link>
-    </main>
-  );
 }

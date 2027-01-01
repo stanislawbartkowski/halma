@@ -7,8 +7,10 @@ process.
 import asyncio
 import os
 import secrets
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -26,6 +28,7 @@ from halma import Halma, IllegalMove, Move, label, parse
 from storage import SavedAction, SavedGame, SavedSeat, Storage
 
 KEEPALIVE_SECONDS = 15
+GAMES_PER_PAGE = 20
 # Before each move of an automated player, so that people can follow the game
 BOT_PAUSE_SECONDS = float(os.environ.get("HALMA_BOT_PAUSE", "0.6"))
 WEB_PAGES = Path(__file__).parent.parent / "halma_web" / "dist"
@@ -113,6 +116,28 @@ class SeatOut(BaseModel):
     seat: int | None = Field(description="null if you are not playing in this game")
 
 
+class YourGame(BaseModel):
+    seat: int = Field(description="Your seat")
+    played_at: datetime = Field(description="When the last move was made")
+    game: GameOut
+
+
+class YourGames(BaseModel):
+    games: list[YourGame]
+    more: bool = Field(description="true if there are games after these")
+
+
+class StepOut(BaseModel):
+    seat: int
+    path: list[SquareName] | None = Field(description="null for a resignation")
+    cleared: list[int] = Field(description="Seats whose pieces left the board in this step")
+
+
+class ReplayOut(BaseModel):
+    game: GameOut = Field(description="The position after the last step")
+    steps: list[StepOut] = Field(description="From the start, where every piece is at home")
+
+
 # Games in use
 
 
@@ -148,14 +173,21 @@ class Room:
 rooms: dict[str, Room] = {}
 
 
-def restore(saved: SavedGame) -> Room:
-    """Play a saved game again, up to where it was."""
+def replay(saved: SavedGame) -> Iterator[Halma]:
+    """Play a saved game again. Gives the same object at the start and after every action."""
     halma = Halma(saved.size, saved.players, saved.teams, saved.home_deadline, saved.first)
+    yield halma
     for action in saved.actions:
         if action.start is None:
             halma.resign(action.seat)
         else:
             halma.move(parse(action.start), parse(action.end))
+        yield halma
+
+
+def restore(saved: SavedGame) -> Room:
+    """A saved game, up to where it was."""
+    *_, halma = replay(saved)
     return Room(
         id=saved.id,
         halma=halma,
@@ -349,6 +381,20 @@ async def create_game(body: NewGame) -> GameOut:
     return game_out(room)
 
 
+@router.get("/games")
+async def get_your_games(user: UserDep, offset: Annotated[int, Query(ge=0)] = 0) -> YourGames:
+    """The games of your account, last played first."""
+    if user is None:
+        raise ApiError(401, "login_needed", "Log in to see your games")
+    found = app.state.storage.games_of(user.id, offset, GAMES_PER_PAGE + 1)
+    games = []
+    for game_id, seat, played_at in found[:GAMES_PER_PAGE]:
+        game = game_out(await find_room(game_id))
+        games.append(YourGame(seat=seat, played_at=played_at, game=game))
+        await asyncio.sleep(0)  # let others play while this opens old games
+    return YourGames(games=games, more=len(found) > GAMES_PER_PAGE)
+
+
 @router.post("/games/{game_id}/players", status_code=201)
 async def join_game(room: RoomDep, body: NewPlayer, user: UserDep) -> Joined:
     """Take the next open seat. The game starts when the last seat fills.
@@ -405,6 +451,21 @@ async def get_legal_moves(
 async def get_moves(room: RoomDep) -> list[MoveOut]:
     """Every move so far, oldest first."""
     return [move_out(move) for move in room.halma.history]
+
+
+@router.get("/games/{game_id}/replay")
+async def get_replay(room: RoomDep) -> ReplayOut:
+    """Every move and resignation so far, with what it changed on the board."""
+    saved = app.state.storage.load(room.id)
+    halmas = replay(saved)
+    on_board = {seat for seat, pieces in next(halmas).pieces.items() if pieces}
+    steps = []
+    for action, halma in zip(saved.actions, halmas):
+        cleared = {seat for seat in on_board if not halma.pieces[seat]}
+        on_board -= cleared
+        path = None if action.start is None else path_out(halma.history[-1].path)["path"]
+        steps.append(StepOut(seat=action.seat, path=path, cleared=sorted(cleared)))
+    return ReplayOut(game=game_out(room), steps=steps)
 
 
 @router.post("/games/{game_id}/moves", status_code=201)

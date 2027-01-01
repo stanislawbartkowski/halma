@@ -1,13 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
+import { headline } from "./helpers";
 
 const PASSWORD = "correct horse";
-const headline = (page: Page) => page.getByRole("heading", { level: 1 });
 const account = (page: Page) => page.getByRole("navigation", { name: "Account" });
 
 /** A name that no other test has taken, also when tests are repeated. */
 const newName = () => `Ann ${crypto.randomUUID().slice(0, 8)}`;
 
 async function fillIn(page: Page, button: "Log in" | "Create account", name: string, password = PASSWORD) {
+  await expect(headline(page)).toHaveText(button); // not the fields of the other form
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: button }).click();

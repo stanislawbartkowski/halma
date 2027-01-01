@@ -7,11 +7,15 @@ import { createBrowserRouter, Link } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { AccountPage } from "./pages/AccountPage";
 import { GamePage } from "./pages/GamePage";
+import { HistoryPage } from "./pages/HistoryPage";
+import { ReplayPage } from "./pages/ReplayPage";
 import { SetupPage } from "./pages/SetupPage";
 
 const router = createBrowserRouter([
   { path: "/", Component: SetupPage },
   { path: "/games/:id", Component: GamePage },
+  { path: "/games/:id/replay", Component: ReplayPage },
+  { path: "/history", Component: HistoryPage },
   { path: "/login", element: <AccountPage key="login" isNew={false} /> },
   { path: "/register", element: <AccountPage key="register" isNew /> },
   {
