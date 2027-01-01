@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../account";
-import { as, http, send } from "../api/client";
+import { as, http, type Player, send } from "../api/client";
 import { saveSeat, useSavedSeat } from "./savedSeat";
 import { SEAT_NAMES } from "./seats";
 
@@ -30,16 +30,22 @@ export function useYou(id: string): { you: You | null; isPending: boolean } {
   };
 }
 
-/** Take an open seat, for yourself or for an automated player. */
+/** Take an open seat for yourself, or for an automated player that plays like the given one. */
 export function useTakeSeat(id: string) {
   const queries = useQueryClient();
   const name = useSession().data?.name;
   return useMutation({
-    mutationFn: ({ seat, automated }: { seat: number; automated: boolean }) =>
+    mutationFn: ({ seat, automated, like }: { seat: number; automated: boolean; like?: Player }) =>
       send(
         http.POST("/api/games/{game_id}/players", {
           params: { path: { game_id: id } },
-          body: { name: SEAT_NAMES[seat - 1]!, automated, seat },
+          body: {
+            name: SEAT_NAMES[seat - 1]!,
+            automated,
+            seat,
+            strategy: like?.strategy,
+            level: like?.level,
+          },
         }),
       ),
     onSuccess: ({ seat, token }, { automated }) => {

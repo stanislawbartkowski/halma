@@ -5,6 +5,7 @@ process.
 """
 
 import asyncio
+import logging
 import os
 import random
 import secrets
@@ -23,17 +24,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import accounts
 from accounts import UserDep, hash_token, same_origin
-from automated_player import AutomatedPlayer
 from errors import ApiError, Problem
 from halma import Halma, IllegalMove, Move, label, parse
 from scores import Score, score
 from storage import SavedAction, SavedGame, SavedSeat, Storage
+from strategies import DEFAULT, STRATEGIES, Strategy, create
 
 KEEPALIVE_SECONDS = 15
 GAMES_PER_PAGE = 20
 EMPTY_CORNER = "Empty corner"
 # Before each move of an automated player, so that people can follow the game
 BOT_PAUSE_SECONDS = float(os.environ.get("HALMA_BOT_PAUSE", "0.6"))
+log = logging.getLogger("uvicorn.error")
 WEB_PAGES = Path(__file__).parent.parent / "halma_web" / "dist"
 
 SquareName = Annotated[str, Field(pattern=r"^[a-p]([1-9]|1[0-6])$", examples=["c3"])]
@@ -61,6 +63,8 @@ class NewPlayer(BaseModel):
         min_length=1, max_length=40, description="An account plays under its own name instead"
     )
     automated: bool = Field(False, description="The server plays this seat")
+    strategy: str | None = Field(None, description="Of an automated player, from /api/strategies")
+    level: str | None = Field(None, description="Of an automated player, one that its strategy has")
     seat: int | None = Field(None, ge=1, le=4, description="An open seat; the first one if left out")
 
 
@@ -86,6 +90,8 @@ class PlayerOut(BaseModel):
     seat: int
     name: str | None = Field(description="null while the seat is open")
     automated: bool = Field(description="true if the server plays this seat")
+    strategy: str | None = Field(description="null for a person, like the level")
+    level: str | None
     active: bool = Field(description="false once the player has resigned or been eliminated")
     home: list[SquareName]
     target: list[SquareName]
@@ -145,6 +151,14 @@ class ReplayOut(BaseModel):
     steps: list[StepOut] = Field(description="From the start, where every piece is at home")
 
 
+class StrategyOut(BaseModel):
+    id: str
+    title: str
+    description: str
+    levels: list[str] = Field(description="From weak to strong")
+    default_level: str
+
+
 class ScoreOut(BaseModel):
     place: int
     name: str
@@ -167,7 +181,7 @@ class Room:
     id: str
     halma: Halma
     seats: dict[int, SavedSeat] = field(default_factory=dict)  # the ones that are taken
-    bots: dict[int, AutomatedPlayer] = field(default_factory=dict)
+    bots: dict[int, Strategy] = field(default_factory=dict)
     bot_task: asyncio.Task | None = None
     actions: int = 0  # saved moves and resignations
     version: int = 1
@@ -217,9 +231,17 @@ def restore(saved: SavedGame) -> Room:
         id=saved.id,
         halma=halma,
         seats={seat.seat: seat for seat in saved.seats},
-        bots={seat.seat: AutomatedPlayer(seat.seat) for seat in saved.seats if seat.automated},
+        bots={seat.seat: bot_for(seat) for seat in saved.seats if seat.automated},
         actions=len(saved.actions),
     )
+
+
+def bot_for(seat: SavedSeat) -> Strategy:
+    try:
+        return create(seat.strategy, seat.level)
+    except ValueError as error:  # the strategy has been removed since
+        log.warning("Game %s goes on with the default strategy. %s", seat.game_id, error)
+        return create()
 
 
 # Changes are made to a copy and saved before it is used, so that a failure leaves the game as it was
@@ -277,6 +299,8 @@ def game_out(room: Room) -> GameOut:
                 seat=seat,
                 name=room.seats[seat].name if seat in room.seats else None,
                 automated=seat in room.bots,
+                strategy=room.bots[seat].id if seat in room.bots else None,
+                level=room.bots[seat].level if seat in room.bots else None,
                 active=seat in halma.active,
                 home=names(halma.home[seat]),
                 target=names(halma.target[seat]),
@@ -307,14 +331,19 @@ def start_bots(room: Room) -> None:
 async def play_bots(room: Room) -> None:
     """Play automated moves until a person is to move or the game ends."""
     while room.bot_to_move:
-        await asyncio.sleep(BOT_PAUSE_SECONDS)
-        if not room.bot_to_move:  # someone resigned in the meantime
-            return
-        halma = room.halma
-        moves = [path_out(path) for path in halma.legal_paths(halma.to_move)]
-        choice = room.bots[halma.to_move].choose(game_out(room).model_dump(by_alias=True), moves)
-        play(room, choice["from"], choice["to"])
-        await room.publish()
+        halma, bot = room.halma, room.bots[room.halma.to_move]
+        pause = asyncio.create_task(asyncio.sleep(BOT_PAUSE_SECONDS))
+        try:
+            # In a thread, because a strategy can take its time, and other games must go on
+            path = await asyncio.to_thread(bot.choose, halma.copy())
+            halma.find_path(path[0], path[-1])
+        except Exception:
+            log.exception("The strategy %s (%s) failed in game %s", bot.id, bot.level, room.id)
+            path = create().choose(halma.copy())
+        await pause
+        if room.halma is halma:  # otherwise someone resigned in the meantime
+            play(room, label(path[0]), label(path[-1]))
+            await room.publish()
 
 
 # Shared checks
@@ -447,10 +476,16 @@ async def join_game(room: RoomDep, body: NewPlayer, user: UserDep) -> Joined:
         raise ApiError(409, "seat_taken", "Someone else has just taken this seat")
     seat = SavedSeat(game_id=room.id, seat=number, name=body.name, automated=False)
     token = None
+    if not body.automated and (body.strategy or body.level):
+        raise ApiError(422, "invalid_settings", "Only an automated player has a strategy")
     if body.automated:
         if room.halma.active == room.bots.keys() | {number}:
             raise ApiError(409, "person_needed", "At least one seat has to be for a person")
-        seat.automated = True
+        try:
+            bot = create(body.strategy, body.level)
+        except ValueError as error:
+            raise ApiError(422, "invalid_settings", str(error))
+        seat.automated, seat.strategy, seat.level = True, bot.id, bot.level
     elif user:
         if any(taken.user_id == user.id for taken in room.seats.values()):
             raise ApiError(409, "already_joined", "You already have a seat in this game")
@@ -461,7 +496,7 @@ async def join_game(room: RoomDep, body: NewPlayer, user: UserDep) -> Joined:
     app.state.storage.add(seat)
     room.seats[number] = seat
     if seat.automated:
-        room.bots[number] = AutomatedPlayer(number)
+        room.bots[number] = bot
     joined = Joined(seat=number, token=token, game=game_out(room))
     await announce(room)
     return joined
@@ -539,6 +574,21 @@ async def get_ratings(room: RoomDep) -> list[RatingOut]:
         )
         for number, seat in sorted(room.seats.items())
         if seat.user_id
+    ]
+
+
+@router.get("/strategies")
+async def get_strategies() -> list[StrategyOut]:
+    """How automated players can play. The first is the default."""
+    return [
+        StrategyOut(
+            id=each.id,
+            title=each.title,
+            description=each.description,
+            levels=list(each.levels),
+            default_level=each.default_level,
+        )
+        for each in sorted(STRATEGIES.values(), key=lambda each: (each.id != DEFAULT, each.title))
     ]
 
 

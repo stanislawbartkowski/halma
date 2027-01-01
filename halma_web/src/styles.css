@@ -227,6 +227,8 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 .players li[data-out] { background: var(--petrol-light); color: var(--on-petrol-soft); }
 .players li[data-out] .peg-icon { opacity: 0.5; }
 .who { font-weight: 600; }
+.who small { margin-left: 0.3rem; color: var(--ink-soft); font-size: 0.85rem; font-weight: 400; }
+.players li[data-out] small { color: inherit; }
 .arrived { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .players progress { grid-column: 2 / -1; width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: #10282f26; }
 .players progress::-webkit-progress-bar { border-radius: 3px; background: #10282f26; }

@@ -1,6 +1,7 @@
-"""Two simple bots play a game over HTTP, with each move animated in the terminal.
+"""Two bots play a game over HTTP, with each move animated in the terminal.
 
 Start the server first (uv run uvicorn api:app), then: uv run demo.py [size] [base URL] [--delay S]
+To choose how they play: uv run demo.py --bots rival:hard race:medium
 """
 
 import argparse
@@ -60,22 +61,27 @@ def animate(game: dict, delay: float) -> None:
         time.sleep(delay)
 
 
-def play(client: httpx.Client, size: int, delay: float = 0, max_turns: int = 2000) -> dict:
+def play(
+    client: httpx.Client,
+    size: int,
+    delay: float = 0,
+    max_turns: int = 2000,
+    strategies: tuple[str, str] = ("race:medium", "race:medium"),
+) -> dict:
     """Play a whole game. With a delay, show every move as it is made."""
     settings = {"size": size, "home_deadline": HOME_DEADLINE.get(size)}
     game = client.post("/api/games", json=settings).raise_for_status().json()
     url = f"/api/games/{game['id']}"
     bots, tokens = {}, {}
-    for name in ("Ann", "Bob"):
+    for name, strategy in zip(("Ann", "Bob"), strategies):
         joined = client.post(f"{url}/players", json={"name": name}).raise_for_status().json()
-        bots[joined["seat"]] = AutomatedPlayer(joined["seat"])
+        bots[joined["seat"]] = AutomatedPlayer(*strategy.split(":"))
         tokens[joined["seat"]] = joined["token"]
         game = joined["game"]
 
     while game["status"] == "playing" and game["turn"] <= max_turns:
         seat = game["to_move"]
-        moves = client.get(f"{url}/legal-moves").raise_for_status().json()
-        move = bots[seat].choose(game, moves)
+        move = bots[seat].choose(game)
         game = client.post(
             f"{url}/moves",
             json={"turn": game["turn"], "from": move["from"], "to": move["to"]},
@@ -87,11 +93,18 @@ def play(client: httpx.Client, size: int, delay: float = 0, max_turns: int = 200
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Watch two simple bots play a game over HTTP.")
+    parser = argparse.ArgumentParser(description="Watch two bots play a game over HTTP.")
     parser.add_argument("size", nargs="?", type=int, default=8, help="8, 10 or 16")
     parser.add_argument("base_url", nargs="?", default="http://127.0.0.1:8000")
     parser.add_argument(
         "--delay", type=float, default=0.2, help="seconds per square; 0 shows only the final board"
+    )
+    parser.add_argument(
+        "--bots",
+        nargs=2,
+        default=("race:medium", "race:medium"),
+        metavar="STRATEGY:LEVEL",
+        help="how the two play, such as rival:hard",
     )
     args = parser.parse_args()
     delay = max(args.delay, 0) if sys.stdout.isatty() else 0
@@ -100,7 +113,7 @@ def main() -> None:
         print(OPEN_SCREEN, end="")
     try:
         with httpx.Client(base_url=args.base_url) as client:
-            final = play(client, args.size, delay)
+            final = play(client, args.size, delay, strategies=args.bots)
     finally:
         if delay:
             print(CLOSE_SCREEN, end="", flush=True)

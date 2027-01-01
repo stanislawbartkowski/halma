@@ -48,7 +48,7 @@ cd halma_text
 uv run -m halma_text
 ```
 
-Press Enter three times for a short game against one opponent. The
+Press Enter five times for a short game against one opponent. The
 [terminal client's README](halma_text/README.md) explains the board, the commands and the rules.
 
 ## What is here
@@ -57,7 +57,7 @@ Press Enter three times for a short game against one opponent. The
 |---|---|
 | [halma_web](halma_web/README.md) | The browser client, written in TypeScript with React |
 | [halma_text](halma_text/README.md) | The terminal client |
-| [halma-api](halma-api/README.md) | The server: rules, HTTP API, automated player, and a demo of two bots playing |
+| [halma-api](halma-api/README.md) | The server: rules, HTTP API, strategies of the automated players, and a demo of two bots playing |
 
 The clients use code from `halma-api`, so keep the folders side by side.
 

@@ -220,6 +220,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Strategies
+         * @description How automated players can play. The first is the default.
+         */
+        get: operations["get_strategies_api_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scores": {
         parameters: {
             query?: never;
@@ -421,6 +441,16 @@ export interface components {
              */
             automated: boolean;
             /**
+             * Strategy
+             * @description Of an automated player, from /api/strategies
+             */
+            strategy?: string | null;
+            /**
+             * Level
+             * @description Of an automated player, one that its strategy has
+             */
+            level?: string | null;
+            /**
              * Seat
              * @description An open seat; the first one if left out
              */
@@ -458,6 +488,13 @@ export interface components {
              * @description true if the server plays this seat
              */
             automated: boolean;
+            /**
+             * Strategy
+             * @description null for a person, like the level
+             */
+            strategy: string | null;
+            /** Level */
+            level: string | null;
             /**
              * Active
              * @description false once the player has resigned or been eliminated
@@ -552,6 +589,22 @@ export interface components {
              * @description Seats whose pieces left the board in this step
              */
             cleared: number[];
+        };
+        /** StrategyOut */
+        StrategyOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /**
+             * Levels
+             * @description From weak to strong
+             */
+            levels: string[];
+            /** Default Level */
+            default_level: string;
         };
         /** YourGame */
         YourGame: {
@@ -1049,6 +1102,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RatingOut"][];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_strategies_api_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyOut"][];
                 };
             };
             /** @description Error with a stable `code` */

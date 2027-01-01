@@ -17,10 +17,12 @@ export async function startGame(settings: Settings): Promise<string> {
   );
   for (const [index, sitter] of seats.entries()) {
     if (sitter === "empty" || sitter === "invited") continue;
+    const automated = sitter === "automated";
+    const { strategy, level } = automated ? settings : {};
     const { seat, token } = await send(
       http.POST("/api/games/{game_id}/players", {
         params: { path: { game_id: id } },
-        body: { name: SEAT_NAMES[index]!, automated: sitter === "automated", seat: index + 1 },
+        body: { name: SEAT_NAMES[index]!, seat: index + 1, automated, strategy, level },
       }),
     );
     if (token) saveSeat(id, { seat, token });

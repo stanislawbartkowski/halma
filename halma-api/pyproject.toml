@@ -34,6 +34,7 @@ only-include = [
     "migrations",
     "scores.py",
     "storage.py",
+    "strategies",
 ]
 dev-mode-dirs = ["."]
 

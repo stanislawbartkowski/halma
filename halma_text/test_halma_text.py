@@ -50,6 +50,19 @@ def test_settings(type_in, lines, settings):
 
 
 @pytest.mark.parametrize(
+    "lines,chosen",
+    [
+        (["", ""], ("race", "medium")),
+        (["rival", "hard"], ("rival", "hard")),
+        (["chess", "Rival", "expert", "easy"], ("rival", "easy")),
+    ],
+)
+def test_choosing_a_strategy(type_in, lines, chosen):
+    type_in(*lines)
+    assert cli.ask_strategy() == chosen
+
+
+@pytest.mark.parametrize(
     "seat,bots", [(1, 1), (2, 1)] + [(seat, bots) for seat in (1, 2, 3, 4) for bots in (2, 3)]
 )
 def test_every_seat_is_filled(http, seat, bots):
@@ -86,7 +99,7 @@ def test_ways_to_write_a_move(http, type_in, text):
 
 def test_mistakes_and_commands_do_not_use_up_your_turn(http, type_in, capsys):
     mistakes = ["a4 -> h8", "a4 -> z9", "a4 -> a17", "hello"]
-    type_in("1", "1", "8", *mistakes, "moves a4", "moves", "quit")
+    type_in("1", "1", "8", "", "", *mistakes, "moves a4", "moves", "quit")
     with pytest.raises(cli.Quit):
         cli.run(http)
     output = capsys.readouterr().out
@@ -106,19 +119,20 @@ def test_losing_the_game_on_the_server_is_not_reported_as_a_bad_move(http, type_
         cli.your_move(game)
 
 
-@pytest.mark.parametrize("seat,bots,size", [(2, 1, 8), (3, 2, 16)])
-def test_a_whole_game(http, monkeypatch, capsys, seat, bots, size):
-    monkeypatch.setattr(cli, "AutomatedPlayer", lambda n: AutomatedPlayer(n, random.Random(n)))
+@pytest.mark.parametrize(
+    "seat,bots,size,strategy", [(2, 1, 8, "race"), (1, 1, 8, "rival"), (3, 2, 16, "race")]
+)
+def test_a_whole_game(http, monkeypatch, capsys, seat, bots, size, strategy):
     game = cli.start_game(http, seat, bots, size)
-    you = AutomatedPlayer(seat, random.Random(seat))
+    you = AutomatedPlayer(rng=random.Random(seat))
 
     def answer(prompt):
         assert game.state["turn"] <= 1000, "the game does not end"
-        move = you.choose(game.state, game.legal_moves())
+        move = you.choose(game.state)
         return f"{move['from']} -> {move['to']}"
 
     monkeypatch.setattr("builtins.input", answer)
-    cli.play(game, seat)
+    cli.play(game, seat, AutomatedPlayer(strategy, rng=random.Random(1)))
     assert game.state["result"]["reason"] == "camp_filled"
     assert "after" in cli.describe_result(game.state, seat)
     assert f"{cli.SYMBOLS[seat]} You: " in capsys.readouterr().out

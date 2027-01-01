@@ -26,15 +26,17 @@ If the server runs somewhere else, add its address: `uv run -m halma_text http:/
 
 ## Choose your settings
 
-The game asks up to three questions. Press Enter to take the answer in square brackets.
+The game asks up to five questions. Press Enter to take the answer in square brackets.
 
 | Question | Answers |
 |---|---|
 | Your seat | 1 to 4: the corner you start in |
 | Automated players | 1 to 3 (2 or 3 if you chose seat 3 or 4) |
 | Board size | 8, 10 or 16; with 2 or 3 automated players it is always 16 |
+| Strategy | How the automated players play: `race` takes the fastest way to its corner, `rival` also gets in your way |
+| Level | `easy`, `medium` or `hard` |
 
-For a short first game, press Enter three times: seat 1, one opponent, 8 board.
+For a short first game, press Enter five times: seat 1, one opponent, 8 board, `race`, `medium`.
 
 | Seat | Piece | Corner with 1 automated player | Corner with 2 or 3 |
 |---|---|---|---|
