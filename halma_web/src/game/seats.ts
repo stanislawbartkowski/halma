@@ -1,7 +1,12 @@
 import type { Game, Player } from "../api/client";
 
-/** What a player chooses before a game. */
-export type Settings = { opponents: 1 | 2 | 3; size: 8 | 10 | 16; seat: number };
+/** What a player chooses before a game. Opponents who are not invited are automated. */
+export type Settings = {
+  opponents: 1 | 2 | 3;
+  invited: 0 | 1 | 2 | 3;
+  size: 8 | 10 | 16;
+  seat: number;
+};
 
 export const SEAT_NAMES = ["Red", "Blue", "Yellow", "Black"];
 export const EMPTY_CORNER = "Empty corner";
@@ -13,15 +18,36 @@ export const cornersFor = (opponents: number) =>
     : ["Bottom left", "Top left", "Top right", "Bottom right"];
 
 /**
- * Who sits where. The server has games for two or four. For three, the seat before yours stays
- * empty, as in the terminal game.
+ * Who sits where. Clockwise from you come the people you invite, then the automated players. The
+ * server has games for two or four. For three, the seat before yours stays empty, as in the
+ * terminal game.
  */
-export function seating({ opponents, seat }: Settings): ("you" | "automated" | "empty")[] {
-  const empty = opponents === 2 ? ((seat + 2) % 4) + 1 : 0;
-  return cornersFor(opponents).map((_, index) => {
-    if (index + 1 === seat) return "you";
-    return index + 1 === empty ? "empty" : "automated";
+export function seating({
+  opponents,
+  invited,
+  seat,
+}: Settings): ("you" | "invited" | "automated" | "empty")[] {
+  const corners = cornersFor(opponents);
+  return corners.map((_, index) => {
+    const after = (index + 1 - seat + corners.length) % corners.length; // seats from yours
+    if (after === 0) return "you";
+    if (after <= invited) return "invited";
+    return after <= opponents ? "automated" : "empty";
   });
+}
+
+/** The choices that led to a game, to offer them again for the next one. */
+export function settingsOf(game: Game, yourSeat: number | null): Settings | null {
+  const opponents = game.players.filter(
+    (player) => player.seat !== yourSeat && player.name !== EMPTY_CORNER,
+  );
+  if (!yourSeat || opponents.length === 0) return null;
+  return {
+    opponents: opponents.length,
+    invited: opponents.filter((player) => !player.automated).length,
+    size: game.size,
+    seat: yourSeat,
+  } as Settings;
 }
 
 export const nameOf = (player: Player, yourSeat: number | null) =>
@@ -38,14 +64,21 @@ export function describe(game: Game, yourSeat: number | null): { title: string; 
   if (game.result) {
     const winner = game.players.find((player) => player.seat === game.result?.winners[0]);
     if (!winner) return { title: "Nobody wins", detail: `No piece can move after ${moves}.` };
-    if (winner === you) return { title: "You win", detail: `Your camp is full after ${moves}.` };
-    const won = `${winner.name} wins after ${moves}.`;
-    return you && game.result.reason === "resignation"
-      ? { title: "You resigned", detail: won }
-      : { title: `${winner.name} wins`, detail: `The camp is full after ${moves}.` };
+    if (you && !you.active) {
+      return { title: "You resigned", detail: `${winner.name} wins after ${moves}.` };
+    }
+    const camp = winner === you ? "Your camp is full" : "The camp is full";
+    const reason = game.result.reason === "camp_filled" ? camp : "Nobody else is left";
+    return {
+      title: winner === you ? "You win" : `${winner.name} wins`,
+      detail: `${reason} after ${moves}.`,
+    };
   }
   if (game.status === "waiting") {
-    return { title: "Waiting for players", detail: "The game starts when every seat is taken." };
+    const detail = "The game starts when every seat is taken.";
+    return you
+      ? { title: "Waiting for players", detail }
+      : { title: "Join the game", detail: `Choose your colour. ${detail}` };
   }
   if (you && !you.active) return { title: "You resigned", detail: `You left after ${moves}.` };
   const mover = game.players.find((player) => player.seat === game.to_move)!;

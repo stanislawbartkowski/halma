@@ -1,6 +1,7 @@
 # Halma in the browser
 
-Play [Halma](https://en.wikipedia.org/wiki/Halma) against one to three automated players.
+Play [Halma](https://en.wikipedia.org/wiki/Halma) against one to three opponents: automated players, friends, or
+both.
 
 ## Start it
 
@@ -34,6 +35,17 @@ one. The full rules are in the [terminal client's README](../halma_text/README.m
 
 You can reload the page or come back to its address later: the browser remembers your seat, and the
 server saves every move. If the server stops, the page waits, and the game goes on when it is back.
+
+### With friends
+
+Under **Friends to invite**, choose how many of your opponents are people. You then get a link to send them.
+Whoever opens it can take a free seat, and the game starts when every seat is taken. Until then you can leave
+again, or let the computer play for a friend who does not come. Once all seats are taken, others can use the
+link to watch.
+
+The link only works on devices that can reach the server. For a phone or another computer, first [open your
+network](#from-another-device), and create the game at the address you use there, not at 127.0.0.1. To try it
+alone, open the link in a private window, because the browser you started the game in already has your seat.
 
 ### Replay
 
@@ -73,9 +85,9 @@ The page updates as you edit. To open it from another device, run `npm run dev -
 
 | Folder | What is in it |
 |---|---|
-| `src/pages` | The pages: setup, game, replay, your games and login |
+| `src/pages` | The pages: setup, game and its waiting room, replay, your games and login |
 | `src/board` | The board and its animation, and the small boards in the list of games |
-| `src/game` | Starting a game, following it through the server's event stream, and replaying it |
+| `src/game` | Starting a game, your seat in it, following it through the server's event stream, and replaying it |
 | `src/api` | The API client. `schema.d.ts` is generated: run `npm run types` after changing the API |
 
 TypeScript stays at version 5 for now, because the tool that generates the types needs it.

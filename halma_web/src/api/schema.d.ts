@@ -81,7 +81,7 @@ export interface paths {
         put?: never;
         /**
          * Join Game
-         * @description Take the next open seat. The game starts when the last seat fills.
+         * @description Take an open seat. The game starts when the last seat fills.
          *
          *     If you are logged in, the seat belongs to your account, which can have one seat in a game.
          */
@@ -126,7 +126,11 @@ export interface paths {
         get: operations["get_seat_api_games__game_id__seat_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Give Seat Back
+         * @description Open your seat again. Once the game has started, you can only resign.
+         */
+        delete: operations["give_seat_back_api_games__game_id__seat_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -339,6 +343,11 @@ export interface components {
              * @description Lose if a piece is in your home camp after this many of your moves
              */
             home_deadline?: number | null;
+            /**
+             * Empty Seat
+             * @description 4 players without teams only: nobody plays this seat
+             */
+            empty_seat?: number | null;
         };
         /** NewMove */
         NewMove: {
@@ -371,6 +380,11 @@ export interface components {
              * @default false
              */
             automated: boolean;
+            /**
+             * Seat
+             * @description An open seat; the first one if left out
+             */
+            seat?: number | null;
         };
         /** PathOut */
         PathOut: {
@@ -781,6 +795,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeatOut"];
+                };
+            };
+            /** @description Error with a stable `code` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    give_seat_back_api_games__game_id__seat_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameOut"];
                 };
             };
             /** @description Error with a stable `code` */

@@ -9,7 +9,7 @@ import { TopBar } from "./TopBar";
 
 type YourGame = components["schemas"]["YourGame"];
 
-/** While others are to move, look again after this many milliseconds. */
+/** While others are to join or move, look again after this many milliseconds. */
 const LOOK_AGAIN = 3000;
 
 const list = new Intl.ListFormat("en");
@@ -48,7 +48,7 @@ function Games({ name }: { name: string }) {
       getNextPageParam: (last, pages) =>
         last.more ? pages.reduce((count, page) => count + page.games.length, 0) : undefined,
       refetchInterval: ({ state }) =>
-        state.data?.pages.some((page) => page.games.some(othersMove)) ? LOOK_AGAIN : false,
+        state.data?.pages.some((page) => page.games.some(waitsForOthers)) ? LOOK_AGAIN : false,
     });
 
   const problem = error && <p role="alert">{error.message}</p>;
@@ -83,9 +83,9 @@ function Games({ name }: { name: string }) {
   );
 }
 
-/** You are still in the game, and wait for your turn. */
-const othersMove = ({ game, seat }: YourGame) =>
-  game.status === "playing" && game.to_move !== seat && game.players[seat - 1]!.active;
+/** You are still in the game, and someone else has to join or move. */
+const waitsForOthers = ({ game, seat }: YourGame) =>
+  game.status !== "finished" && game.to_move !== seat && game.players[seat - 1]!.active;
 
 function Card({ game, seat, played_at }: YourGame) {
   const opponents = game.players

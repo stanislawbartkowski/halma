@@ -2,6 +2,13 @@ import { expect, type Page } from "@playwright/test";
 
 export const headline = (page: Page) => page.getByRole("heading", { level: 1 });
 
+/** Answer a question on the setup page, such as how many opponents you want. */
+export const choose = (page: Page, question: string, answer: string) =>
+  page
+    .getByRole("group", { name: question })
+    .getByRole("radio", { name: answer, exact: true })
+    .check();
+
 /** Where every piece is, such as "1-a4" for a piece of seat 1. */
 export const pieces = (page: Page) =>
   page

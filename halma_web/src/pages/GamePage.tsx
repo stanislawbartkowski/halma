@@ -3,12 +3,13 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { as, type Game, http, type LegalMove, send } from "../api/client";
 import { Board } from "../board/Board";
-import { describe, nameOf, type Settings } from "../game/seats";
+import { describe, nameOf, settingsOf } from "../game/seats";
 import { useGame } from "../game/useGame";
 import { useYou, type You } from "../game/useYou";
 import { Gone, Opening } from "./messages";
 import { Players } from "./Players";
 import { TopBar } from "./TopBar";
+import { WaitingRoom } from "./WaitingRoom";
 
 const NO_MOVES: LegalMove[] = [];
 
@@ -57,7 +58,7 @@ function GameView({ id, you }: { id: string; you: You | null }) {
     <>
       <title>{`${title} · Halma`}</title>
       <TopBar />
-      <main className="game">
+      <main className="game" data-status={game.status}>
         <section className="status" aria-live="polite">
           <h1>{title}</h1>
           <p>{hint}</p>
@@ -80,6 +81,7 @@ function GameView({ id, you }: { id: string; you: You | null }) {
           />
         </div>
         <section className="side">
+          {game.status === "waiting" && <WaitingRoom game={game} you={you} />}
           <Players players={game.players} yourSeat={yourSeat} current={game.to_move} />
           <LastMove game={game} yourSeat={yourSeat} />
           {error && <p role="alert">{error.message}</p>}
@@ -90,7 +92,7 @@ function GameView({ id, you }: { id: string; you: You | null }) {
                 : "The server no longer has this game."}
             </p>
           )}
-          <Actions game={game} you={you} />
+          {game.status !== "waiting" && <Actions game={game} you={you} />}
         </section>
       </main>
     </>
@@ -124,7 +126,7 @@ function Actions({ game, you }: { game: Game; you: You | null }) {
   if (!playing) {
     return (
       <div className="actions">
-        <Link to="/" state={settingsOf(game, you)} className="primary">
+        <Link to="/" state={settingsOf(game, you?.seat ?? null)} className="primary">
           New game
         </Link>
         {game.turn > 1 && (
@@ -154,10 +156,4 @@ function Actions({ game, you }: { game: Game; you: You | null }) {
       {resign.error && <p role="alert">{resign.error.message}</p>}
     </div>
   );
-}
-
-/** The choices that led to this game, to offer them again for the next one. */
-function settingsOf(game: Game, you: You | null): Settings | null {
-  const opponents = game.players.filter((player) => player.automated).length;
-  return you && opponents ? ({ opponents, size: game.size, seat: you.seat } as Settings) : null;
 }

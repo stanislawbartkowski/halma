@@ -23,12 +23,14 @@ export function Players(props: {
           >
             {!empty && <PegIcon seat={player.seat} />}
             <span className="who">{nameOf(player, props.yourSeat)}</span>
-            {!empty && (
+            {!empty && player.name && (
               <span className="arrived">
                 {player.active ? `${arrived} of ${total} in camp` : "resigned"}
               </span>
             )}
-            {player.active && <progress value={arrived} max={total} aria-hidden="true" />}
+            {player.active && player.name && (
+              <progress value={arrived} max={total} aria-hidden="true" />
+            )}
           </li>
         );
       })}

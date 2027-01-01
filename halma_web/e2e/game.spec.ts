@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import type { Game } from "../src/api/client";
 import { startingPosition } from "../src/board/start";
 import type { Settings } from "../src/game/seats";
-import { headline, playTurn } from "./helpers";
+import { choose, headline, playTurn } from "./helpers";
 import winningGame from "./winning-game.json" with { type: "json" };
 
 const yourPiece = (page: Page) => page.getByRole("button", { name: /^Your piece on/ });
@@ -80,7 +80,7 @@ test("against an automated player: move, reload, resign and start again", async 
 
 test("three players, from the top left corner", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("radio", { name: "2", exact: true }).check();
+  await choose(page, "Opponents", "2");
   await expect(page.getByRole("radio", { name: "16 × 16" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "8 × 8" })).toBeDisabled();
   await page.getByRole("radio", { name: "Top left" }).check();
@@ -123,7 +123,7 @@ test("a game that the server does not know", async ({ page }) => {
 test("the largest board fits on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
-  await page.getByRole("radio", { name: "3", exact: true }).check();
+  await choose(page, "Opponents", "3");
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(await overflow()).toBe(0);
   await page.getByRole("button", { name: "Start game" }).click();
@@ -133,10 +133,10 @@ test("the largest board fits on a phone", async ({ page }) => {
 
 test("the board on the setup page matches the game on the server", async ({ request }) => {
   const settings: Settings[] = [
-    { opponents: 1, size: 8, seat: 1 },
-    { opponents: 1, size: 10, seat: 1 },
-    { opponents: 1, size: 16, seat: 1 },
-    { opponents: 3, size: 16, seat: 1 },
+    { opponents: 1, invited: 0, size: 8, seat: 1 },
+    { opponents: 1, invited: 0, size: 10, seat: 1 },
+    { opponents: 1, invited: 0, size: 16, seat: 1 },
+    { opponents: 3, invited: 0, size: 16, seat: 1 },
   ];
   for (const chosen of settings) {
     const data = { size: chosen.size, players: chosen.opponents === 1 ? 2 : 4 };

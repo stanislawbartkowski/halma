@@ -1,36 +1,29 @@
-import { as, http, send } from "../api/client";
+import { http, send } from "../api/client";
 import { saveSeat } from "./savedSeat";
-import { EMPTY_CORNER, SEAT_NAMES, seating, type Settings } from "./seats";
+import { SEAT_NAMES, seating, type Settings } from "./seats";
 
-/** Create a game, fill every seat and return the id of the game. */
+/** Create a game, fill every seat except those of the people you invite, and return its id. */
 export async function startGame(settings: Settings): Promise<string> {
   const seats = seating(settings);
-  const players = seats.length === 2 ? 2 : 4;
   const { id } = await send(
     http.POST("/api/games", {
-      body: { size: settings.size, players, teams: false },
+      body: {
+        size: settings.size,
+        players: seats.length === 2 ? 2 : 4,
+        teams: false,
+        empty_seat: seats.indexOf("empty") + 1 || null,
+      },
     }),
   );
-  const path = { game_id: id };
-
-  let emptySeat: string | null = null;
   for (const [index, sitter] of seats.entries()) {
-    const name = sitter === "empty" ? EMPTY_CORNER : SEAT_NAMES[index]!;
-    const body = { name, automated: sitter === "automated" };
-    const joined = await send(
+    if (sitter === "empty" || sitter === "invited") continue;
+    const { seat, token } = await send(
       http.POST("/api/games/{game_id}/players", {
-        params: { path },
-        body,
-        // The empty seat must not take the place of your account in this game
-        credentials: sitter === "empty" ? "omit" : "same-origin",
+        params: { path: { game_id: id } },
+        body: { name: SEAT_NAMES[index]!, automated: sitter === "automated", seat: index + 1 },
       }),
     );
-    if (sitter === "you" && joined.token) saveSeat(id, { seat: joined.seat, token: joined.token });
-    if (sitter === "empty") emptySeat = joined.token;
-  }
-  // Resigning takes the pieces of the empty seat off the board
-  if (emptySeat) {
-    await send(http.POST("/api/games/{game_id}/resign", { params: { path }, ...as(emptySeat) }));
+    if (token) saveSeat(id, { seat, token });
   }
   return id;
 }

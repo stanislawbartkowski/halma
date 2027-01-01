@@ -166,7 +166,7 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 .account-page .lead { margin: 0; }
 .account-page form { justify-items: stretch; }
 .account-page label { display: grid; gap: 0.35rem; font-weight: 600; }
-.account-page input {
+.account-page input, .invitation input {
   width: 100%;
   padding: 0.6rem 0.8rem;
   border: 2px solid var(--pale);
@@ -236,6 +236,15 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .actions p { flex-basis: 100%; }
 
+/* Before the game starts */
+
+.waiting, .invitation { display: grid; gap: 0.7rem; justify-items: start; }
+.waiting { gap: 1.1rem; }
+.invitation label { display: grid; gap: 0.35rem; width: 100%; font-weight: 600; }
+.invitation .note { margin: 0; }
+.invitation .note:empty { display: none; }
+.waiting .seat { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding-left: 0.7rem; }
+
 /* Replay */
 
 .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6rem 0.4rem; }
@@ -278,6 +287,8 @@ form .primary { margin-top: 0.4rem; padding: 0.7rem 2rem; font-size: 1.15rem; }
     grid-template: "status" auto "board" auto "side" auto / minmax(0, 1fr);
     gap: 0.9rem;
   }
+  /* First the link or the seats to choose from */
+  .game[data-status="waiting"] { grid-template-areas: "status" "side" "board"; }
   .status h1 { font-size: 2rem; }
   .board-frame { padding: 0; border-radius: 8px; }
   .games { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { headline } from "./helpers";
+import { choose, headline } from "./helpers";
 
 const PASSWORD = "correct horse";
 const account = (page: Page) => page.getByRole("navigation", { name: "Account" });
@@ -22,7 +22,7 @@ test("a game of an account goes on in another browser", async ({ page, browser }
   await expect(account(page)).toContainText(name);
 
   // With an empty corner, which must not take the seat of the account
-  await page.getByRole("radio", { name: "2", exact: true }).check();
+  await choose(page, "Opponents", "2");
   await page.getByRole("button", { name: "Start game" }).click();
   await expect(page.getByRole("listitem")).toHaveText([/You/, /Blue/, /Yellow/, /Empty corner/]);
   await expect(headline(page)).toHaveText("Your move");

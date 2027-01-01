@@ -146,6 +146,12 @@ class Storage:
             )
             session.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
 
+    def remove_seat(self, game_id: str, seat: int) -> None:
+        with Session(self.engine) as session, session.begin():
+            session.execute(
+                delete(SavedSeat).where(SavedSeat.game_id == game_id, SavedSeat.seat == seat)
+            )
+
     def load(self, game_id: str) -> SavedGame | None:
         everything = selectinload(SavedGame.seats), selectinload(SavedGame.actions)
         with Session(self.engine) as session:

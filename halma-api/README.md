@@ -30,11 +30,12 @@ All addresses start with `/api`, for example `/api/games`.
 
 | Method and path | Token | What it does |
 |---|---|---|
-| `POST /games` | | Create a game: `size`, `players`, `teams`, `home_deadline` |
-| `POST /games/{id}/players` | | Take the next open seat; returns that seat's secret token. With `"automated": true`, the server plays the seat |
+| `POST /games` | | Create a game: `size`, `players`, `teams`, `home_deadline`, `empty_seat` |
+| `POST /games/{id}/players` | | Take an open seat, the first one unless you send a `seat`; returns its secret token. With `"automated": true`, the server plays the seat |
 | `GET /games?offset=0` | login | The games of your account, the last played first, 20 at a time |
 | `GET /games/{id}` | | Full position |
 | `GET /games/{id}/seat` | optional | Which seat is yours |
+| `DELETE /games/{id}/seat` | yes | Give your seat back, before the game starts |
 | `GET /games/{id}/legal-moves?from=c3` | | Moves open to the seat whose turn it is; `from` is optional |
 | `POST /games/{id}/moves` | yes | Play `{"turn": 1, "from": "a4", "to": "a5"}` |
 | `GET /games/{id}/moves` | | Move history |
@@ -64,6 +65,12 @@ uv run reset_password.py NAME
 
 Accounts are meant for your own computer or a network you trust. There is no limit on attempts to log in,
 and the server does not encrypt the connection.
+
+## Open seats
+
+A game waits until every seat is taken. Anyone who has its address can take an open seat, or watch, so the
+address is the invitation. For three players, create a game for 4 with an `empty_seat`: nobody can take it, and its
+pieces are not on the board.
 
 ## Automated players
 
@@ -104,7 +111,7 @@ Every error is `{"code": "...", "detail": "..."}`. Match on `code`.
 | 401 | `invalid_token`, `wrong_login`, `login_needed` |
 | 403 | `wrong_origin` |
 | 404 | `game_not_found` |
-| 409 | `game_full`, `person_needed`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out`, `already_joined`, `name_taken` |
+| 409 | `game_full`, `person_needed`, `game_not_started`, `game_over`, `not_your_turn`, `stale_turn`, `already_out`, `already_joined`, `seat_taken`, `game_started`, `name_taken` |
 | 422 | `illegal_move`, `invalid_settings`, `invalid_request` |
 
 ## Rules the source leaves open

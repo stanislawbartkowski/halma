@@ -3,7 +3,7 @@
 [![Tests](https://github.com/stanislawbartkowski/halma/actions/workflows/tests.yml/badge.svg)](https://github.com/stanislawbartkowski/halma/actions/workflows/tests.yml)
 
 The board game [Halma](https://en.wikipedia.org/wiki/Halma). Play against automated players in your
-browser or your terminal, or build your own client on the HTTP API.
+browser or your terminal, invite friends to a game in the browser, or build your own client on the HTTP API.
 
 ```
    a b c d e f g h
@@ -35,7 +35,8 @@ cd ../halma-api
 uv run uvicorn api:app
 ```
 
-Open http://127.0.0.1:8000 and press **Start game**.
+Open http://127.0.0.1:8000 and press **Start game**. To play with friends, see the
+[halma_web README](halma_web/README.md#with-friends).
 
 ## Play in the terminal
 

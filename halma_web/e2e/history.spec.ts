@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { headline, pieces, playTurn } from "./helpers";
+import { choose, headline, pieces, playTurn } from "./helpers";
 
 const control = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
@@ -15,7 +15,7 @@ test("your games, and a replay of one of them", async ({ page }) => {
   await page.getByRole("link", { name: "New game" }).click();
 
   // Three players, so the replay starts with an empty corner
-  await page.getByRole("radio", { name: "2", exact: true }).check();
+  await choose(page, "Opponents", "2");
   const start = await pieces(page);
   expect(start).toHaveLength(39);
   await control(page, "Start game").click();

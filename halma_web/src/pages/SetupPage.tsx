@@ -1,19 +1,20 @@
 import { useMutation } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Board } from "../board/Board";
 import { startingPosition } from "../board/start";
 import { cornersFor, type Settings } from "../game/seats";
 import { startGame } from "../game/startGame";
 import { TopBar } from "./TopBar";
+import { OnlyHere } from "./WaitingRoom";
 import { Wordmark } from "./Wordmark";
 
-const FIRST_GAME: Settings = { opponents: 1, size: 8, seat: 1 };
+const FIRST_GAME: Settings = { opponents: 1, invited: 0, size: 8, seat: 1 };
 
 export function SetupPage() {
   const navigate = useNavigate();
-  const lastGame = useLocation().state as Settings | null;
-  const [settings, setSettings] = useState(lastGame ?? FIRST_GAME);
+  const lastGame = useLocation().state as Partial<Settings> | null;
+  const [settings, setSettings] = useState<Settings>({ ...FIRST_GAME, ...lastGame });
   const start = useMutation({
     mutationFn: startGame,
     onSuccess: (id) => navigate(`/games/${id}`),
@@ -22,7 +23,8 @@ export function SetupPage() {
   const { opponents, seat } = settings;
   // More than two players need the 16 board
   const size = opponents === 1 ? settings.size : 16;
-  const chosen = { ...settings, size } as Settings;
+  const invited = Math.min(settings.invited, opponents) as Settings["invited"];
+  const chosen: Settings = { ...settings, size, invited };
 
   function chooseOpponents(next: Settings["opponents"]) {
     const corner = cornersFor(opponents)[seat - 1]!;
@@ -56,6 +58,23 @@ export function SetupPage() {
               onChange={chooseOpponents}
             />
             <Choice
+              legend="Friends to invite"
+              options={([0, 1, 2, 3] as const).map((value) => ({
+                value,
+                label: value === 0 ? "None" : String(value),
+                disabled: value > opponents,
+              }))}
+              value={invited}
+              onChange={(value) => setSettings({ ...settings, invited: value })}
+              note={
+                invited > 0 && (
+                  <>
+                    You get a link to send them. <OnlyHere />
+                  </>
+                )
+              }
+            />
+            <Choice
               legend="Board"
               options={([8, 10, 16] as const).map((value) => ({
                 value,
@@ -64,7 +83,7 @@ export function SetupPage() {
               }))}
               value={size}
               onChange={(value) => setSettings({ ...settings, size: value })}
-              note={opponents > 1 ? "Two or three opponents need the largest board." : undefined}
+              note={opponents > 1 && "Two or three opponents need the largest board."}
             />
             <Choice
               legend="Your corner"
@@ -73,7 +92,7 @@ export function SetupPage() {
               onChange={(value) => setSettings({ ...settings, seat: value })}
             />
             <button className="primary" disabled={start.isPending || start.isSuccess}>
-              Start game
+              {invited > 0 ? "Create game" : "Start game"}
             </button>
             {start.error && <p role="alert">{start.error.message}</p>}
           </form>
@@ -96,7 +115,7 @@ function Choice<T extends number>(props: {
   options: { value: T; label: string; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
-  note?: string;
+  note?: ReactNode;
 }) {
   return (
     <fieldset className="choice">

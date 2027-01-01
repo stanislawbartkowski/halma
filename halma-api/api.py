@@ -6,6 +6,7 @@ process.
 
 import asyncio
 import os
+import random
 import secrets
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -29,6 +30,7 @@ from storage import SavedAction, SavedGame, SavedSeat, Storage
 
 KEEPALIVE_SECONDS = 15
 GAMES_PER_PAGE = 20
+EMPTY_CORNER = "Empty corner"
 # Before each move of an automated player, so that people can follow the game
 BOT_PAUSE_SECONDS = float(os.environ.get("HALMA_BOT_PAUSE", "0.6"))
 WEB_PAGES = Path(__file__).parent.parent / "halma_web" / "dist"
@@ -47,6 +49,9 @@ class NewGame(BaseModel):
     home_deadline: int | None = Field(
         None, ge=1, description="Lose if a piece is in your home camp after this many of your moves"
     )
+    empty_seat: int | None = Field(
+        None, ge=1, le=4, description="4 players without teams only: nobody plays this seat"
+    )
 
 
 class NewPlayer(BaseModel):
@@ -55,6 +60,7 @@ class NewPlayer(BaseModel):
         min_length=1, max_length=40, description="An account plays under its own name instead"
     )
     automated: bool = Field(False, description="The server plays this seat")
+    seat: int | None = Field(None, ge=1, le=4, description="An open seat; the first one if left out")
 
 
 class NewMove(BaseModel):
@@ -145,7 +151,7 @@ class ReplayOut(BaseModel):
 class Room:
     id: str
     halma: Halma
-    seats: list[SavedSeat] = field(default_factory=list)  # the ones that are taken
+    seats: dict[int, SavedSeat] = field(default_factory=dict)  # the ones that are taken
     bots: dict[int, AutomatedPlayer] = field(default_factory=dict)
     bot_task: asyncio.Task | None = None
     actions: int = 0  # saved moves and resignations
@@ -153,10 +159,14 @@ class Room:
     changed: asyncio.Condition = field(default_factory=asyncio.Condition)
 
     @property
+    def open_seats(self) -> list[int]:
+        return [seat for seat in self.halma.seats if seat not in self.seats]
+
+    @property
     def status(self) -> str:
         if self.halma.result:
             return "finished"
-        return "playing" if len(self.seats) == len(self.halma.seats) else "waiting"
+        return "waiting" if self.open_seats else "playing"
 
     @property
     def bot_to_move(self) -> bool:
@@ -191,7 +201,7 @@ def restore(saved: SavedGame) -> Room:
     return Room(
         id=saved.id,
         halma=halma,
-        seats=list(saved.seats),
+        seats={seat.seat: seat for seat in saved.seats},
         bots={seat.seat: AutomatedPlayer(seat.seat) for seat in saved.seats if seat.automated},
         actions=len(saved.actions),
     )
@@ -247,7 +257,7 @@ def game_out(room: Room) -> GameOut:
         players=[
             PlayerOut(
                 seat=seat,
-                name=room.seats[seat - 1].name if seat <= len(room.seats) else None,
+                name=room.seats[seat].name if seat in room.seats else None,
                 automated=seat in room.bots,
                 active=seat in halma.active,
                 home=names(halma.home[seat]),
@@ -309,7 +319,7 @@ async def find_seat(
 ) -> int | None:
     """The seat that the token is for or, without a token, the seat of your account."""
     given = hash_token(credentials.credentials) if credentials else None
-    for seat in room.seats:
+    for seat in room.seats.values():
         if given and seat.token_hash and secrets.compare_digest(seat.token_hash, given):
             return seat.seat
         if not given and user and seat.user_id == user.id:
@@ -371,12 +381,21 @@ async def on_invalid_request(request: Request, error: RequestValidationError):
 @router.post("/games", status_code=201)
 async def create_game(body: NewGame) -> GameOut:
     """Set up a board with open seats. Who moves first is random."""
+    empty = body.empty_seat
+    if empty and (body.players != 4 or body.teams):
+        raise ApiError(422, "invalid_settings", "An empty seat needs 4 players and no teams")
+    first = random.choice([seat for seat in range(1, body.players + 1) if seat != empty])
+    saved = SavedGame(
+        id=secrets.token_urlsafe(8), first=first, **body.model_dump(exclude={"empty_seat"})
+    )
+    if empty:  # taken by nobody, who leaves at once
+        saved.seats = [SavedSeat(seat=empty, name=EMPTY_CORNER, automated=False)]
+        saved.actions = [SavedAction(number=1, seat=empty)]
     try:
-        halma = Halma(**body.model_dump())
+        room = restore(saved)
     except ValueError as error:
         raise ApiError(422, "invalid_settings", str(error))
-    room = Room(id=secrets.token_urlsafe(8), halma=halma)
-    app.state.storage.add(SavedGame(id=room.id, first=halma.to_move, **body.model_dump()))
+    app.state.storage.add(saved)
     rooms[room.id] = room
     return game_out(room)
 
@@ -397,30 +416,35 @@ async def get_your_games(user: UserDep, offset: Annotated[int, Query(ge=0)] = 0)
 
 @router.post("/games/{game_id}/players", status_code=201)
 async def join_game(room: RoomDep, body: NewPlayer, user: UserDep) -> Joined:
-    """Take the next open seat. The game starts when the last seat fills.
+    """Take an open seat. The game starts when the last seat fills.
 
     If you are logged in, the seat belongs to your account, which can have one seat in a game.
     """
     if room.status != "waiting":
         raise ApiError(409, "game_full", "Every seat is taken")
-    seat = SavedSeat(game_id=room.id, seat=len(room.seats) + 1, name=body.name, automated=False)
+    number = body.seat or room.open_seats[0]
+    if number not in room.halma.seats:
+        raise ApiError(422, "invalid_request", f"This game has no seat {number}")
+    if number in room.seats:
+        raise ApiError(409, "seat_taken", "Someone else has just taken this seat")
+    seat = SavedSeat(game_id=room.id, seat=number, name=body.name, automated=False)
     token = None
     if body.automated:
-        if len(room.bots) == len(room.halma.seats) - 1:
+        if room.halma.active == room.bots.keys() | {number}:
             raise ApiError(409, "person_needed", "At least one seat has to be for a person")
         seat.automated = True
     elif user:
-        if any(taken.user_id == user.id for taken in room.seats):
+        if any(taken.user_id == user.id for taken in room.seats.values()):
             raise ApiError(409, "already_joined", "You already have a seat in this game")
         seat.name, seat.user_id = user.name, user.id
     else:
         token = secrets.token_urlsafe(24)
         seat.token_hash = hash_token(token)
     app.state.storage.add(seat)
-    room.seats.append(seat)
+    room.seats[number] = seat
     if seat.automated:
-        room.bots[seat.seat] = AutomatedPlayer(seat.seat)
-    joined = Joined(seat=seat.seat, token=token, game=game_out(room))
+        room.bots[number] = AutomatedPlayer(number)
+    joined = Joined(seat=number, token=token, game=game_out(room))
     await announce(room)
     return joined
 
@@ -435,6 +459,18 @@ async def get_game(room: RoomDep) -> GameOut:
 async def get_seat(seat: Annotated[int | None, Depends(find_seat)]) -> SeatOut:
     """Which seat is yours, by your token or your account."""
     return SeatOut(seat=seat)
+
+
+@router.delete("/games/{game_id}/seat")
+async def give_seat_back(room: RoomDep, seat: SeatDep) -> GameOut:
+    """Open your seat again. Once the game has started, you can only resign."""
+    if room.status != "waiting":
+        raise ApiError(409, "game_started", "The game has started")
+    app.state.storage.remove_seat(room.id, seat)
+    del room.seats[seat]
+    state = game_out(room)
+    await announce(room)
+    return state
 
 
 @router.get("/games/{game_id}/legal-moves")
